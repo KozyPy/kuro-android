@@ -68,10 +68,6 @@ jobs:
   emulator-test:
     name: Instrumented UI test (emulator)
     runs-on: ubuntu-latest
-    env:
-      # The Linux runner may not expose KVM, so force the Android emulator's
-      # TCG software emulation so it can boot without hardware acceleration.
-      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - uses: actions/checkout@v4
 
@@ -95,6 +91,12 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000
           fi
 
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Run instrumented tests on API 34 emulator (x86_64)
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
@@ -102,24 +104,10 @@ jobs:
           arch: x86_64
           profile: pixel_5
           emulator-boot-timeout: 1800
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             adb logcat -c
             adb logcat -s KuroPlayer:V AndroidRuntime:E -v time > kuro-emulator-logcat.txt &
             LOGCAT_PID=$!
-            echo "Waiting for the emulator adb device (emulator-5554) to finish booting..."
-            BOOTED=0
-            for i in $(seq 1 240); do
-              if adb -s emulator-5554 getprop sys.boot_completed 2>/dev/null | grep -q "1"; then
-                BOOTED=1
-                break
-              fi
-              sleep 5
-            done
-            if [ "$BOOTED" != "1" ]; then
-              echo "Emulator did not finish booting within 20 minutes"
-              exit 1
-            fi
             ./gradlew connectedDebugAndroidTest --no-daemon
             TEST_EXIT=$?
             sleep 3
