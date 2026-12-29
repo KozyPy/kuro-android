@@ -5,6 +5,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import com.kozy.kuro.R
@@ -40,7 +41,7 @@ class PlayerPlaybackTest {
         // 1. Launch DetailActivity for the test anime id (One Piece, id 58090).
         val context = instrumentation.targetContext
         val detailIntent = DetailActivity.intent(context, TEST_ANIME_ID)
-        val detailScenario = ActivityScenario.launch(detailIntent)
+        val detailScenario = ActivityScenario.launch<DetailActivity>(detailIntent)
 
         // 2. Wait for the detail screen to finish loading its data. The Play
         //    button is a no-op until `detail` is populated, so we wait for
@@ -88,11 +89,20 @@ class PlayerPlaybackTest {
 
     // ------------------------------------------------------------- helpers
 
+    /** Builds a BySelector for the view with [resId]. */
+    private fun bySelector(resId: Int): BySelector {
+        val context = instrumentation.targetContext
+        val entryName = context.resources.getResourceEntryName(resId)
+        // entryName is e.g. "id/detail_play"; the full resource name is
+        // "<package>:id/detail_play".
+        return By.res("${context.packageName}:$entryName")
+    }
+
     /** Polls the device until the view with [resId] exists. */
     private fun findObjectOrWait(resId: Int, timeoutMs: Long): UiObject2 {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            val obj = device.findObject(By.res(resId))
+            val obj = device.findObject(bySelector(resId))
             if (obj != null) return obj
             Thread.sleep(POLL_INTERVAL_MS)
         }
@@ -106,7 +116,7 @@ class PlayerPlaybackTest {
     private fun waitForTitleNotBlank(timeoutMs: Long) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            val obj = device.findObject(By.res(R.id.detail_title))
+            val obj = device.findObject(bySelector(R.id.detail_title))
             if (obj != null) {
                 val text = obj.getText()
                 if (text != null && text.isNotBlank()) return
