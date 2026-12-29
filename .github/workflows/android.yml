@@ -68,6 +68,10 @@ jobs:
   emulator-test:
     name: Instrumented UI test (emulator)
     runs-on: ubuntu-latest
+    env:
+      # The Linux runner may not expose KVM, so force the Android emulator's
+      # TCG software emulation so it can boot without hardware acceleration.
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - uses: actions/checkout@v4
 
@@ -97,6 +101,7 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_5
+          emulator-boot-timeout: 1800
           script: |
             adb logcat -c
             adb logcat -s KuroPlayer:V AndroidRuntime:E -v time > kuro-emulator-logcat.txt &
