@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
 
+    <style name="Kuro" parent="Theme.Kuro">
+        <!-- Base style alias for Kuro theme -->
+    </style>
+
     <style name="Theme.Kuro" parent="Theme.MaterialComponents.NoActionBar">
         <item name="colorPrimary">@color/text_primary</item>
         <item name="colorPrimaryVariant">@color/text_primary</item>
