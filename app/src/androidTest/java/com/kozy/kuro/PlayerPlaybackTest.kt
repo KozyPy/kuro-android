@@ -93,9 +93,9 @@ class PlayerPlaybackTest {
     private fun bySelector(resId: Int): BySelector {
         val context = instrumentation.targetContext
         val entryName = context.resources.getResourceEntryName(resId)
-        // entryName is e.g. "id/detail_play"; the full resource name is
+        // entryName is e.g. "detail_play"; the full resource name is
         // "<package>:id/detail_play".
-        return By.res("${context.packageName}:$entryName")
+        return By.res(context.packageName, entryName)
     }
 
     /** Polls the device until the view with [resId] exists. */
