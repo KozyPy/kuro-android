@@ -64,7 +64,6 @@
                 android:layout_marginTop="8dp"
                 android:max="100"
                 app:indicatorColor="@color/text_primary"
-                app:indicatorCornerRadius="2dp"
                 app:trackColor="@color/surface3"
                 app:trackCornerRadius="2dp"
                 app:trackThickness="4dp" />
