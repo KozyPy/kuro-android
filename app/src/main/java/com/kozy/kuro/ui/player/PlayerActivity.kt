@@ -251,6 +251,12 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            android.util.Log.e("KuroPlayer", "Player error: ${error.errorCode}, ${error.message}", error)
+            Toast.makeText(
+                this@PlayerActivity,
+                "Playback error: ${error.message?.takeIf { it.isNotBlank() } ?: "Unknown error"}",
+                Toast.LENGTH_LONG,
+            ).show()
             onPlaybackError(error)
         }
     }
@@ -543,10 +549,11 @@ class PlayerActivity : AppCompatActivity() {
                 android.util.Log.d("KuroPlayer", "Stream loaded: ${res.sources.size} sources")
                 if (res.sources.isEmpty()) {
                     android.util.Log.w("KuroPlayer", "No sources found!")
+                    Toast.makeText(this@PlayerActivity, "No sources found for this episode", Toast.LENGTH_LONG).show()
                     if (!AudioMode.isSub(audioKey)) {
                         Toast.makeText(
                             this@PlayerActivity,
-                            "${AudioMode.label(audioKey)} isn't available for this episode — switched to SUB",
+                            "${AudioMode.label(audioKey)} isn't available — switched to SUB",
                             Toast.LENGTH_LONG,
                         ).show()
                         loadStream(episode, AudioMode.SUB, null, resumeAt)
@@ -560,6 +567,7 @@ class PlayerActivity : AppCompatActivity() {
                     ?: res.sources.firstOrNull { it.url.isNotBlank() }
                 if (source == null) {
                     android.util.Log.w("KuroPlayer", "No playable source found!")
+                    Toast.makeText(this@PlayerActivity, "No playable source found", Toast.LENGTH_LONG).show()
                     showError("No playable source found for this episode.")
                     return@launch
                 }
@@ -633,6 +641,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun playSource(source: StreamSource, resumeAt: Long, isFallback: Boolean) {
         val exo = player ?: run {
             android.util.Log.e("KuroPlayer", "playSource called but player is null!")
+            Toast.makeText(this, "Player error - please restart", Toast.LENGTH_LONG).show()
             return
         }
         android.util.Log.d("KuroPlayer", "playSource: ${source.server} (${source.kind}), resumeAt=$resumeAt, isFallback=$isFallback")
@@ -650,6 +659,11 @@ class PlayerActivity : AppCompatActivity() {
         loadingOverlay.visibility = View.GONE
         errorOverlay.visibility = View.GONE
         buffering.visibility = View.VISIBLE
+        
+        // Show toast to confirm playback is starting
+        if (!isFallback) {
+            Toast.makeText(this, "Playing from ${source.server.ifBlank { source.id }}", Toast.LENGTH_SHORT).show()
+        }
 
         val subs = source.subtitles.filter { it.url.isNotBlank() }.map { sub ->
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
