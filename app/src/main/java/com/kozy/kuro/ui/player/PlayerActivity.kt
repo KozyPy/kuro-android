@@ -376,6 +376,7 @@ class PlayerActivity : AppCompatActivity() {
         )
         exo.addListener(playerListener)
         exo.setPlaybackSpeed(prefs.speed)
+        exo.playWhenReady = true  // Start playback automatically
         player = exo
         playerView.player = exo
         applyQualityCap()
@@ -519,9 +520,12 @@ class PlayerActivity : AppCompatActivity() {
         updateNavButtons()
         streamJob = lifecycleScope.launch {
             try {
+                android.util.Log.d("KuroPlayer", "Loading stream: id=$animeId, ep=$episode, audio=$audioKey")
                 val res = repo.stream(animeId, episode, audioKey)
                 if (token != streamToken) return@launch
+                android.util.Log.d("KuroPlayer", "Stream loaded: ${res.sources.size} sources")
                 if (res.sources.isEmpty()) {
+                    android.util.Log.w("KuroPlayer", "No sources found!")
                     if (!AudioMode.isSub(audioKey)) {
                         Toast.makeText(
                             this@PlayerActivity,
@@ -538,14 +542,17 @@ class PlayerActivity : AppCompatActivity() {
                 val source = res.sources.firstOrNull { it.id == preferredSource && it.url.isNotBlank() }
                     ?: res.sources.firstOrNull { it.url.isNotBlank() }
                 if (source == null) {
+                    android.util.Log.w("KuroPlayer", "No playable source found!")
                     showError("No playable source found for this episode.")
                     return@launch
                 }
+                android.util.Log.d("KuroPlayer", "Playing source: ${source.server} (${source.kind})")
                 playSource(source, resumeAt = seekOnReadyMs, isFallback = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 if (token != streamToken) return@launch
+                android.util.Log.e("KuroPlayer", "Stream load error", e)
                 showError(e.message?.takeIf { it.isNotBlank() } ?: "Could not load this episode.")
             }
         }
@@ -608,6 +615,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun playSource(source: StreamSource, resumeAt: Long, isFallback: Boolean) {
         val exo = player ?: return
+        android.util.Log.d("KuroPlayer", "playSource: ${source.server} (${source.kind}), resumeAt=$resumeAt, isFallback=$isFallback")
         currentSource = source
         seekOnReadyMs = resumeAt.coerceAtLeast(0L)
         seekApplied = false
@@ -641,6 +649,7 @@ class PlayerActivity : AppCompatActivity() {
         exo.setPlaybackSpeed(prefs.speed)
         exo.prepare()
         exo.playWhenReady = true
+        android.util.Log.d("KuroPlayer", "Media item set and prepare() called")
         updateHeader()
         if (isFallback) {
             Toast.makeText(this, "Switched to ${source.server.ifBlank { source.id }}", Toast.LENGTH_SHORT).show()
