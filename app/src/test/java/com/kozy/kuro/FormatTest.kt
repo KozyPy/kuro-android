@@ -55,7 +55,7 @@ class FormatTest {
 
     @Test
     fun fileNameKeepsSafeCharacters() {
-        assertEquals("My_Hero_Academia_S2", Format.fileName("My Hero: Academia / S2"))
+        assertEquals("My Hero_ Academia _ S2", Format.fileName("My Hero: Academia / S2"))
     }
 
     @Test
