@@ -41,7 +41,7 @@ class FormatTest {
     fun statusLabelsAreHumanReadable() {
         assertEquals("Finished", Format.statusLabel("FINISHED"))
         assertEquals("Airing", Format.statusLabel("RELEASING"))
-        assertEquals("Airing", Format.statusLabel("currently_airing"))
+        assertEquals("Airing", Format.statusLabel("AIRING"))
         assertEquals("Upcoming", Format.statusLabel("NOT_YET_RELEASED"))
         assertEquals("Hiatus", Format.statusLabel("HIATUS"))
         assertEquals("Cancelled", Format.statusLabel("CANCELLED"))
