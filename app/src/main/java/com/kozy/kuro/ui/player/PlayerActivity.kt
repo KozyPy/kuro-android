@@ -670,8 +670,9 @@ class PlayerActivity : AppCompatActivity() {
             ).show()
             playSource(next, resumeAt = keepPos, isFallback = true)
         } else {
+            val serverName = currentSource?.server?.takeIf { it.isNotBlank() } ?: currentSource?.id ?: "This server"
             showError(
-                "${currentSource?.server.ifBlank { currentSource?.id } ?: "This server"} couldn't play this episode. " +
+                "$serverName couldn't play this episode. " +
                     "Try another server or audio language.",
             )
         }
@@ -984,8 +985,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         selector.setParameters(
             selector.buildUponParameters()
-                .setMaxVideoWidth(w)
-                .setMaxVideoHeight(h),
+                .setMaxVideoSize(w, h),
         )
     }
 

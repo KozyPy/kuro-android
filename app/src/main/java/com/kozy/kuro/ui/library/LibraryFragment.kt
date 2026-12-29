@@ -174,9 +174,9 @@ class LibraryFragment : Fragment(R.layout.fragment_library) {
         }
         PlayerActivity.openLocal(
             context = requireContext(),
-            animeId = task.animeId,
+            animeId = task.animeId ?: "offline",
             title = task.title ?: "Offline",
-            poster = task.poster,
+            poster = task.poster ?: "",
             episode = task.episode,
             audioKey = task.audioKey,
             totalEpisodes = 1,
