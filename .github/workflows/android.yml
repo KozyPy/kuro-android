@@ -106,6 +106,19 @@ jobs:
             adb logcat -c
             adb logcat -s KuroPlayer:V AndroidRuntime:E -v time > kuro-emulator-logcat.txt &
             LOGCAT_PID=$!
+            echo "Waiting for the emulator adb device (emulator-5554) to finish booting..."
+            BOOTED=0
+            for i in $(seq 1 60); do
+              if adb -s emulator-5554 getprop sys.boot_completed 2>/dev/null | grep -q "1"; then
+                BOOTED=1
+                break
+              fi
+              sleep 5
+            done
+            if [ "$BOOTED" != "1" ]; then
+              echo "Emulator did not finish booting within 5 minutes"
+              exit 1
+            fi
             ./gradlew connectedDebugAndroidTest --no-daemon
             TEST_EXIT=$?
             sleep 3
