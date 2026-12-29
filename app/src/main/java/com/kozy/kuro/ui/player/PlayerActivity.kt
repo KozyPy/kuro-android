@@ -198,6 +198,7 @@ class PlayerActivity : AppCompatActivity() {
                 else -> "UNKNOWN"
             }
             android.util.Log.d("KuroPlayer", "Playback state changed: $stateName")
+            testPlaybackState = playbackState
             
             when (playbackState) {
                 Player.STATE_BUFFERING -> {
@@ -252,6 +253,7 @@ class PlayerActivity : AppCompatActivity() {
 
         override fun onPlayerError(error: PlaybackException) {
             android.util.Log.e("KuroPlayer", "Player error: ${error.errorCode}, ${error.message}", error)
+            testLastError = error.message?.takeIf { it.isNotBlank() } ?: "PlaybackException(${error.errorCode})"
             Toast.makeText(
                 this@PlayerActivity,
                 "Playback error: ${error.message?.takeIf { it.isNotBlank() } ?: "Unknown error"}",
@@ -386,6 +388,8 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun setupPlayer() {
+        testPlaybackState = Player.STATE_IDLE
+        testLastError = null
         val selector = DefaultTrackSelector(this)
         trackSelector = selector
         val exo = ExoPlayer.Builder(this).setTrackSelector(selector).build()
@@ -754,6 +758,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun showError(message: String) {
+        testLastError = message
         buffering.visibility = View.GONE
         loadingOverlay.visibility = View.GONE
         errorOverlay.visibility = View.VISIBLE
@@ -1403,6 +1408,22 @@ class PlayerActivity : AppCompatActivity() {
         private const val EXTRA_TOTAL_EPISODES = "total_episodes"
         private const val EXTRA_LOCAL_FILE = "local_file"
 
+        /**
+         * Instrumented-test hook: latest ExoPlayer playback state (one of
+         * [Player.STATE_IDLE], [Player.STATE_BUFFERING], [Player.STATE_READY],
+         * [Player.STATE_ENDED]). Volatile because the listener writes it on the
+         * main thread while tests poll it from the instrumentation thread.
+         */
+        @Volatile
+        var testPlaybackState: Int = Player.STATE_IDLE
+            private set
+
+        /** Instrumented-test hook: last user-visible playback error, if any. */
+        @Volatile
+        var testLastError: String? = null
+            private set
+
+        /** Builds the player intent, starts it, and returns it (for tests/flags). */
         fun open(
             context: Context,
             animeId: String,
@@ -1412,16 +1433,21 @@ class PlayerActivity : AppCompatActivity() {
             positionMs: Long,
             audioKey: String,
             totalEpisodes: Int,
-        ): Intent = Intent(context, PlayerActivity::class.java).apply {
-            putExtra(EXTRA_ID, animeId)
-            putExtra(EXTRA_TITLE, title)
-            putExtra(EXTRA_POSTER, poster)
-            putExtra(EXTRA_EPISODE, episode)
-            putExtra(EXTRA_POSITION_MS, positionMs)
-            putExtra(EXTRA_AUDIO_KEY, audioKey)
-            putExtra(EXTRA_TOTAL_EPISODES, totalEpisodes)
+        ): Intent {
+            val intent = Intent(context, PlayerActivity::class.java).apply {
+                putExtra(EXTRA_ID, animeId)
+                putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_POSTER, poster)
+                putExtra(EXTRA_EPISODE, episode)
+                putExtra(EXTRA_POSITION_MS, positionMs)
+                putExtra(EXTRA_AUDIO_KEY, audioKey)
+                putExtra(EXTRA_TOTAL_EPISODES, totalEpisodes)
+            }
+            context.startActivity(intent)
+            return intent
         }
 
+        /** Builds the offline-player intent, starts it, and returns it. */
         fun openLocal(
             context: Context,
             animeId: String,
@@ -1431,15 +1457,19 @@ class PlayerActivity : AppCompatActivity() {
             audioKey: String,
             totalEpisodes: Int,
             localFile: String,
-        ): Intent = Intent(context, PlayerActivity::class.java).apply {
-            putExtra(EXTRA_ID, animeId)
-            putExtra(EXTRA_TITLE, title)
-            putExtra(EXTRA_POSTER, poster)
-            putExtra(EXTRA_EPISODE, episode)
-            putExtra(EXTRA_POSITION_MS, 0L)
-            putExtra(EXTRA_AUDIO_KEY, audioKey)
-            putExtra(EXTRA_TOTAL_EPISODES, totalEpisodes)
-            putExtra(EXTRA_LOCAL_FILE, localFile)
+        ): Intent {
+            val intent = Intent(context, PlayerActivity::class.java).apply {
+                putExtra(EXTRA_ID, animeId)
+                putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_POSTER, poster)
+                putExtra(EXTRA_EPISODE, episode)
+                putExtra(EXTRA_POSITION_MS, 0L)
+                putExtra(EXTRA_AUDIO_KEY, audioKey)
+                putExtra(EXTRA_TOTAL_EPISODES, totalEpisodes)
+                putExtra(EXTRA_LOCAL_FILE, localFile)
+            }
+            context.startActivity(intent)
+            return intent
         }
     }
 }
