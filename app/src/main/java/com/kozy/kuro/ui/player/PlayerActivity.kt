@@ -376,10 +376,11 @@ class PlayerActivity : AppCompatActivity() {
         )
         exo.addListener(playerListener)
         exo.setPlaybackSpeed(prefs.speed)
-        exo.playWhenReady = true  // Start playback automatically
+        exo.playWhenReady = true
         player = exo
         playerView.player = exo
         applyQualityCap()
+        android.util.Log.d("KuroPlayer", "Player initialized and attached to PlayerView")
     }
 
     private fun setupUi() {
