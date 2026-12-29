@@ -190,6 +190,15 @@ class PlayerActivity : AppCompatActivity() {
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             val exo = player ?: return
+            val stateName = when (playbackState) {
+                Player.STATE_IDLE -> "IDLE"
+                Player.STATE_BUFFERING -> "BUFFERING"
+                Player.STATE_READY -> "READY"
+                Player.STATE_ENDED -> "ENDED"
+                else -> "UNKNOWN"
+            }
+            android.util.Log.d("KuroPlayer", "Playback state changed: $stateName")
+            
             when (playbackState) {
                 Player.STATE_BUFFERING -> {
                     if (loadingOverlay.visibility != View.VISIBLE && errorOverlay.visibility != View.VISIBLE) {
@@ -197,13 +206,17 @@ class PlayerActivity : AppCompatActivity() {
                     }
                 }
                 Player.STATE_READY -> {
+                    android.util.Log.d("KuroPlayer", "Player is READY - starting playback")
                     buffering.visibility = View.GONE
                     loadingOverlay.visibility = View.GONE
                     errorOverlay.visibility = View.GONE
                     playbackEnded = false
                     if (!seekApplied) {
                         seekApplied = true
-                        if (seekOnReadyMs > 0L) exo.seekTo(seekOnReadyMs)
+                        if (seekOnReadyMs > 0L) {
+                            android.util.Log.d("KuroPlayer", "Seeking to resume position: ${seekOnReadyMs}ms")
+                            exo.seekTo(seekOnReadyMs)
+                        }
                     }
                     applyTextSelection(false)
                     updatePlayPauseUi()
@@ -215,12 +228,15 @@ class PlayerActivity : AppCompatActivity() {
                     buffering.visibility = View.GONE
                     onPlaybackEnded()
                 }
-                Player.STATE_IDLE -> Unit
+                Player.STATE_IDLE -> {
+                    android.util.Log.w("KuroPlayer", "Player is IDLE - may need to prepare()")
+                }
             }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             val exo = player ?: return
+            android.util.Log.d("KuroPlayer", "IsPlaying changed: $isPlaying")
             if (!isPlaying && exo.playbackState != Player.STATE_ENDED) {
                 controlsVisible = true
                 handler.removeCallbacks(hideControlsRunnable)
@@ -615,8 +631,13 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun playSource(source: StreamSource, resumeAt: Long, isFallback: Boolean) {
-        val exo = player ?: return
+        val exo = player ?: run {
+            android.util.Log.e("KuroPlayer", "playSource called but player is null!")
+            return
+        }
         android.util.Log.d("KuroPlayer", "playSource: ${source.server} (${source.kind}), resumeAt=$resumeAt, isFallback=$isFallback")
+        android.util.Log.d("KuroPlayer", "Source URL: ${source.url}")
+        
         currentSource = source
         seekOnReadyMs = resumeAt.coerceAtLeast(0L)
         seekApplied = false
@@ -641,16 +662,24 @@ class PlayerActivity : AppCompatActivity() {
                 .setSelectionFlags(if (sub.default) C.SELECTION_FLAG_DEFAULT else 0)
                 .build()
         }
+        
         val builder = MediaItem.Builder()
             .setUri(source.url)
             .setMediaId("${animeId}_${currentEp}_${source.id}")
         if (subs.isNotEmpty()) builder.setSubtitleConfigurations(subs)
-        exo.setMediaItem(builder.build())
+        
+        val mediaItem = builder.build()
+        android.util.Log.d("KuroPlayer", "Media item created: ${mediaItem.mediaId}")
+        
+        exo.setMediaItem(mediaItem)
         applyQualityCap()
         exo.setPlaybackSpeed(prefs.speed)
         exo.prepare()
         exo.playWhenReady = true
-        android.util.Log.d("KuroPlayer", "Media item set and prepare() called")
+        
+        android.util.Log.d("KuroPlayer", "Media item set, prepare() and playWhenReady=true called")
+        android.util.Log.d("KuroPlayer", "Player state after setup: playbackState=${exo.playbackState}, playWhenReady=${exo.playWhenReady}")
+        
         updateHeader()
         if (isFallback) {
             Toast.makeText(this, "Switched to ${source.server.ifBlank { source.id }}", Toast.LENGTH_SHORT).show()
