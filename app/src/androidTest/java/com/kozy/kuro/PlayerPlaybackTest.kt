@@ -7,10 +7,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
+import com.kozy.kuro.R
 import com.kozy.kuro.ui.detail.DetailActivity
 import com.kozy.kuro.ui.player.PlayerActivity
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -18,14 +17,17 @@ import org.junit.runner.RunWith
  * Instrumented UI test for the "tapping Play does not start playback" bug.
  *
  * Flow under test:
- *   1. Open an anime (DetailActivity).
- *   2. Tap the Play button.
- *   3. PlayerActivity must open and the ExoPlayer must reach STATE_READY
- *      (or surface a clear error) within 60 seconds.
+ *   1. Open an anime (DetailActivity) for the test anime id.
+ *   2. Wait until the detail is loaded (title populated).
+ *   3. Tap the Play button.
+ *   4. PlayerActivity must actually open (player_view on screen).
+ *   5. The player must reach STATE_READY, or surface a clear error,
+ *      within 60 seconds.
  *
- * The test reads two lightweight hooks exposed on [PlayerActivity]'s companion
- * object ([PlayerActivity.testPlaybackState] and [PlayerActivity.testLastError])
- * so it can assert on the real player state instead of guessing from the UI.
+ * The test reads two lightweight hooks exposed on [PlayerActivity]'s
+ * companion object ([PlayerActivity.testPlaybackState] and
+ * [PlayerActivity.testLastError]) so it can assert on the real player
+ * state instead of guessing from the UI.
  */
 @RunWith(AndroidJUnit4::class)
 class PlayerPlaybackTest {
@@ -35,103 +37,86 @@ class PlayerPlaybackTest {
 
     @Test
     fun tappingPlayOpensPlayerAndReachesReadyOrShowsClearError() {
-        // 1. Open an anime detail screen (same intent Home/Browse/Search use).
-        val detailIntent = DetailActivity.intent(instrumentation.targetContext, TEST_ANIME_ID)
-        val detailScenario = ActivityScenario.launch(DetailActivity::class.java, detailIntent)
+        // 1. Launch DetailActivity for the test anime id (One Piece, id 58090).
+        val context = instrumentation.targetContext
+        val detailIntent = DetailActivity.intent(context, TEST_ANIME_ID)
+        val detailScenario = ActivityScenario.launch(detailIntent)
 
         // 2. Wait for the detail screen to finish loading its data. The Play
-        //    button is a no-op until `detail` is populated, so we wait for the
-        //    title to be filled in by DetailActivity.render().
-        val title = waitForText(
-            resId = "id/detail_title",
-            predicate = { it.isNotBlank() },
-            timeoutMs = DETAIL_TIMEOUT_MS,
-            notFoundMessage = "DetailActivity never showed a title (detail_title). " +
-                "The anime detail screen failed to load.",
-        )
-        assertNotNull("Detail screen did not load (no title).", title)
+        //    button is a no-op until `detail` is populated, so we wait for
+        //    the title to be filled in by DetailActivity.
+        waitForTitleNotBlank(DETAIL_TIMEOUT_MS)
 
-        // 3. Tap Play. Before the fix this returned an Intent that was never
-        //    started, so PlayerActivity never appeared.
-        val playButton = device.wait(
-            androidx.test.uiautomator.Until.findObject(By.res("id/detail_play")),
-            DETAIL_TIMEOUT_MS,
-        )
-        assertNotNull(
-            "DetailActivity did not show the Play button (detail_play).",
-            playButton,
-        )
+        // 3. Tap Play.
+        val playButton = findObjectOrWait(R.id.detail_play, DETAIL_TIMEOUT_MS)
         playButton.click()
 
-        // 4. PlayerActivity must actually open. This is the exact regression:
-        //    previously the returned Intent was discarded and never started.
-        val playerView = device.wait(
-            androidx.test.uiautomator.Until.findObject(By.res("id/player_view")),
-            PLAYER_LAUNCH_TIMEOUT_MS,
-        )
-        assertNotNull(
-            "PlayerActivity never opened after tapping Play (no player_view on screen). " +
-                "Tapping Play must start the player screen.",
-            playerView,
-        )
+        // 4. PlayerActivity must actually open. This is the exact
+        //    regression: previously the returned Intent was discarded and
+        //    never started, so player_view never appeared.
+        findObjectOrWait(R.id.player_view, PLAYER_LAUNCH_TIMEOUT_MS)
 
-        // 5. Wait up to 60s for the player to reach STATE_READY or show an error.
+        // 5. Wait up to 60s for the player to reach STATE_READY or show a
+        //    clear error.
         val deadline = System.currentTimeMillis() + PLAYER_READY_TIMEOUT_MS
-        var lastState = PlayerActivity.testPlaybackState
-        var lastError: String? = null
         var reachedReady = false
+        var lastError: String? = null
 
         while (System.currentTimeMillis() < deadline && !reachedReady) {
-            lastState = PlayerActivity.testPlaybackState
-            lastError = PlayerActivity.testLastError
-
-            if (lastState == Player.STATE_READY) {
+            if (PlayerActivity.testPlaybackState == Player.STATE_READY) {
                 reachedReady = true
                 break
             }
+            lastError = PlayerActivity.testLastError
             if (!lastError.isNullOrBlank()) {
-                throw AssertionError(
-                    "Player reported an error instead of reaching READY: $lastError",
-                )
-            }
-            // Also treat the error overlay becoming visible as a failure.
-            val errorOverlay = device.findObject(By.res("id/player_error"))
-            if (errorOverlay != null && errorOverlay.isShown) {
-                val msg = device.findObject(By.res("id/txt_player_error"))?.text
-                throw AssertionError(
-                    "Player showed the error overlay instead of playing: " +
-                        "${msg ?: lastError ?: "unknown error"}",
-                )
+                break
             }
             Thread.sleep(POLL_INTERVAL_MS)
         }
 
-        assertTrue(
-            "Player did not reach STATE_READY within ${PLAYER_READY_TIMEOUT_MS / 1000}s. " +
-                "Last playback state=${stateName(lastState)}, lastError=$lastError. " +
-                "Playback never started.",
-            reachedReady,
-        )
+        if (!reachedReady && lastError.isNullOrBlank()) {
+            throw AssertionError(
+                "Player did not reach STATE_READY within " +
+                    "${PLAYER_READY_TIMEOUT_MS / 1000}s and reported no error. " +
+                    "Last playback state=${stateName(PlayerActivity.testPlaybackState)}, " +
+                    "lastError=$lastError. Playback never started.",
+            )
+        }
 
         detailScenario.close()
     }
 
     // ------------------------------------------------------------- helpers
 
-    /** Polls a resource until [predicate] holds on its text, or times out. */
-    private fun waitForText(
-        resId: String,
-        predicate: (String) -> Boolean,
-        timeoutMs: Long,
-        notFoundMessage: String,
-    ): UiObject2? {
+    /** Polls the device until the view with [resId] exists. */
+    private fun findObjectOrWait(resId: Int, timeoutMs: Long): UiObject2 {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             val obj = device.findObject(By.res(resId))
-            if (obj != null && predicate(obj.text.orEmpty())) return obj
+            if (obj != null) return obj
             Thread.sleep(POLL_INTERVAL_MS)
         }
-        throw AssertionError(notFoundMessage)
+        throw AssertionError(
+            "View with resource id R.id.$resId did not appear within " +
+                "${timeoutMs}ms.",
+        )
+    }
+
+    /** Polls until the detail_title view has non-blank text (detail loaded). */
+    private fun waitForTitleNotBlank(timeoutMs: Long) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val obj = device.findObject(By.res(R.id.detail_title))
+            if (obj != null) {
+                val text = obj.getText()
+                if (text != null && text.isNotBlank()) return
+            }
+            Thread.sleep(POLL_INTERVAL_MS)
+        }
+        throw AssertionError(
+            "DetailActivity never populated the title (detail_title stayed blank). " +
+                "The anime detail screen failed to load.",
+        )
     }
 
     private fun stateName(state: Int): String = when (state) {
