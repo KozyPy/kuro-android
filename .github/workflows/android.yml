@@ -102,13 +102,14 @@ jobs:
           arch: x86_64
           profile: pixel_5
           emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             adb logcat -c
             adb logcat -s KuroPlayer:V AndroidRuntime:E -v time > kuro-emulator-logcat.txt &
             LOGCAT_PID=$!
             echo "Waiting for the emulator adb device (emulator-5554) to finish booting..."
             BOOTED=0
-            for i in $(seq 1 60); do
+            for i in $(seq 1 240); do
               if adb -s emulator-5554 getprop sys.boot_completed 2>/dev/null | grep -q "1"; then
                 BOOTED=1
                 break
@@ -116,7 +117,7 @@ jobs:
               sleep 5
             done
             if [ "$BOOTED" != "1" ]; then
-              echo "Emulator did not finish booting within 5 minutes"
+              echo "Emulator did not finish booting within 20 minutes"
               exit 1
             fi
             ./gradlew connectedDebugAndroidTest --no-daemon
