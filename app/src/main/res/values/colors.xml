@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#050506</color>
+    <color name="surface">#0E0E11</color>
+    <color name="surface2">#16161A</color>
+    <color name="surface3">#1E1E24</color>
+    <color name="stroke">#26262D</color>
+    <color name="stroke_light">#383840</color>
+    <color name="text_primary">#F5F5F4</color>
+    <color name="text_secondary">#A1A1AA</color>
+    <color name="text_tertiary">#6B6B75</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+    <color name="danger">#FF5A5A</color>
+    <color name="success">#E4E4E7</color>
+    <color name="scrim">#CC000000</color>
+    <color name="glass">#66000000</color>
+    <color name="glass_stroke">#40FFFFFF</color>
+    <color name="ic_launcher_background">#050506</color>
+</resources>
