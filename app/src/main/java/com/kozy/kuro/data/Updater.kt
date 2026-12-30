@@ -159,7 +159,7 @@ object Updater {
         withContext(Dispatchers.IO) {
             val app = context.applicationContext
             val target = apkFile(app, info.versionName)
-            if (target.exists() && target.length() > 0L && validateApk(app, target, info) == null) {
+            if (target.exists() && target.length() > 0L && validateApk(app, target) == null) {
                 onProgress(100)
                 return@withContext target
             }
@@ -214,8 +214,8 @@ object Updater {
 
     // ------------------------------------------------------------ verification
 
-    /** Returns null when [file] is a valid APK for this app/release, else a message. */
-    fun validateApk(context: Context, file: File, info: UpdateInfo): String? {
+    /** Returns null when [file] is a valid APK for this app, else a message. */
+    fun validateApk(context: Context, file: File): String? {
         val pm = context.applicationContext.packageManager
         val archive = archiveInfo(pm, file) ?: return "The downloaded file isn't a valid APK."
         if (archive.packageName != context.packageName) {

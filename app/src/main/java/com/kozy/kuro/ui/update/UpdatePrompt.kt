@@ -163,7 +163,7 @@ object UpdatePrompt {
                 if (dialog.isShowing) dialog.dismiss()
                 if (activity.isFinishing || activity.isDestroyed) return@launch
 
-                val problem = Updater.validateApk(app, file, info)
+                val problem = Updater.validateApk(app, file)
                 if (problem != null) {
                     try {
                         file.delete()

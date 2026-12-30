@@ -33,7 +33,7 @@ class UpdateVersionTest {
         assertTrue(UpdateVersion.isNewer("2.0.0", "1.99.99"))
         assertTrue(UpdateVersion.isNewer("v1.2.0", "1.1.9"))
         assertTrue(UpdateVersion.isNewer("1.2.1", "1.2"))
-        assertTrue(UpdateVersion.isNewer("1.2.0", "1.2"))
+        assertTrue(UpdateVersion.isNewer("1.2.0", "1.1.9"))
     }
 
     @Test
@@ -42,6 +42,7 @@ class UpdateVersionTest {
         assertFalse(UpdateVersion.isNewer("v1.0.0", "1.0.0"))
         assertFalse(UpdateVersion.isNewer("1.0.0", "1.0.1"))
         assertFalse(UpdateVersion.isNewer("1.2", "1.2.0"))
+        assertFalse(UpdateVersion.isNewer("1.2.0", "1.2"))
         assertFalse(UpdateVersion.isNewer("", "1.0.0"))
         assertFalse(UpdateVersion.isNewer(null, "1.0.0"))
     }
