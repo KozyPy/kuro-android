@@ -15,8 +15,7 @@ KURO is a fast, dark, native Android player for streaming anime. Built with Kotl
   - MP4 sources download as one file and are exported to your Gallery under `Movies/Kuro` (also playable offline inside Kuro).
   - HLS sources are saved inside Kuro with the video playlist, separate audio rendition (master playlists with `EXT-X-MEDIA:TYPE=AUDIO`), AES-128 keys / fMP4 init maps, and a local master playlist so offline playback keeps the audio.
   - All playable subtitle tracks attached to the source are downloaded with the episode. WebVTT and SRT are kept as-is; ASS/SSA scripts are converted to SRT; bitmap formats such as `.sup` are skipped. Offline subtitles stay available through the CC toggle.
-- **Clean player chrome** — minimal top bar (back, title, subtitles, settings), center prev / play-pause / next, single bottom seek row with time, seek bar, duration, pop-up play and rotate. Double-tap to seek ±10s, picture-in-picture (pop-up play), lock controls, playback speed 0.5×–2×, skip intro/outro, auto-play next episode countdown, resume progress, caption toggle.
-- **Player settings sheet** — Audio & language / Servers, Episodes, Download, subtitles, auto-play next, speed and quality cap.
+- **Player controls** — double-tap to seek ±10s, ExoPlayer-style center play/pause button, picture-in-picture (pop-up play), playback speed 0.5×–2×, skip intro/outro, auto-play next episode countdown, resume progress, caption toggle.
 - **Episode details** — the detail page shows two-column episode cards with thumbnail, meta and description text; the selected/current episode also has a description card in the detail page and the player episode sheet.
 - **Focused search** — Search opens full-screen without the bottom navigation bar, has a back button, debounced suggestions, a tap-to-search-all row and clean handling while the query changes.
 - **Quality caps** — Auto, 1080p, 720p, 480p, 360p.
@@ -47,10 +46,10 @@ The release APK is written to `app/build/outputs/apk/release/app-release.apk`.
 Optional version overrides for CI/tag builds:
 
 ```bash
-KURO_VERSION_NAME=1.1.4 KURO_VERSION_CODE=10104 ./gradlew assembleRelease
+KURO_VERSION_NAME=1.1.5 KURO_VERSION_CODE=10105 ./gradlew assembleRelease
 ```
 
-When a tag like `v1.1.4` is pushed, GitHub Actions sets the version from the tag, runs unit tests, builds the debug/release APKs, publishes a GitHub Release with `app-release.apk` and `kuro-release-<tag>.apk`, and runs the instrumented UI test on an Android API 34 emulator.
+When a tag like `v1.1.5` is pushed, GitHub Actions sets the version from the tag, runs unit tests, builds the debug/release APKs, publishes a GitHub Release with `app-release.apk` and `kuro-release-<tag>.apk`, and runs the instrumented UI test on an Android API 34 emulator.
 
 ## Project structure
 

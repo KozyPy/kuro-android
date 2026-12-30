@@ -55,6 +55,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.kozy.kuro.R
 import com.kozy.kuro.data.AudioMode
@@ -96,8 +97,6 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var seekRight: View
     private lateinit var buffering: View
     private lateinit var btnCenterPlay: ImageView
-    private lateinit var centerControls: View
-    private lateinit var btnLock: ImageView
     private lateinit var topScrim: View
     private lateinit var topBar: View
     private lateinit var bottomScrim: View
@@ -105,6 +104,8 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var watermark: View
     private lateinit var btnBack: ImageView
     private lateinit var btnRotate: ImageView
+    private lateinit var btnDownload: ImageView
+    private lateinit var btnEpisodes: ImageView
     private lateinit var btnSettings: ImageView
     private lateinit var txtTitle: TextView
     private lateinit var txtSubtitle: TextView
@@ -118,10 +119,21 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var txtPosition: TextView
     private lateinit var txtDuration: TextView
     private lateinit var seekBar: SeekBar
+    private lateinit var btnPlayPause: ImageView
     private lateinit var btnPrev: ImageView
     private lateinit var btnNext: ImageView
+    private lateinit var btnSeekBack: ImageView
+    private lateinit var btnSeekFwd: ImageView
     private lateinit var btnPip: ImageView
+    private lateinit var btnLanguage: View
+    private lateinit var txtLanguage: TextView
+    private lateinit var btnServers: View
+    private lateinit var txtServer: TextView
     private lateinit var btnCc: ImageView
+    private lateinit var btnQuality: View
+    private lateinit var txtQuality: TextView
+    private lateinit var btnSpeed: View
+    private lateinit var txtSpeed: TextView
     private lateinit var loadingOverlay: View
     private lateinit var txtLoading: TextView
     private lateinit var errorOverlay: View
@@ -156,7 +168,6 @@ class PlayerActivity : AppCompatActivity() {
     private var seekOnReadyMs = 0L
     private var seekApplied = false
     private var controlsVisible = true
-    private var controlsLocked = false
     private var userSeeking = false
     private var playbackEnded = false
     private var resumeOnStart = false
@@ -180,7 +191,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private val hideControlsRunnable = Runnable {
-        if (!controlsLocked && !inPip && player?.isPlaying == true && nextUpCard.visibility != View.VISIBLE) {
+        if (player?.isPlaying == true && nextUpCard.visibility != View.VISIBLE) {
             controlsVisible = false
             updateControls()
         }
@@ -305,6 +316,8 @@ class PlayerActivity : AppCompatActivity() {
         observeTicks()
         applyOrientation()
         updateHeader()
+        updateSpeedUi()
+        updateQualityUi()
         applyCcTint()
         updateControls()
 
@@ -411,8 +424,6 @@ class PlayerActivity : AppCompatActivity() {
         seekRight = findViewById(R.id.seek_right_indicator)
         buffering = findViewById(R.id.player_buffering)
         btnCenterPlay = findViewById(R.id.btn_center_play)
-        centerControls = findViewById(R.id.center_controls)
-        btnLock = findViewById(R.id.btn_lock)
         topScrim = findViewById(R.id.player_top_scrim)
         topBar = findViewById(R.id.player_top_bar)
         bottomScrim = findViewById(R.id.player_bottom_scrim)
@@ -420,6 +431,8 @@ class PlayerActivity : AppCompatActivity() {
         watermark = findViewById(R.id.player_watermark)
         btnBack = findViewById(R.id.btn_back)
         btnRotate = findViewById(R.id.btn_rotate)
+        btnDownload = findViewById(R.id.btn_download)
+        btnEpisodes = findViewById(R.id.btn_episodes)
         btnSettings = findViewById(R.id.btn_settings)
         txtTitle = findViewById(R.id.txt_player_title)
         txtSubtitle = findViewById(R.id.txt_player_subtitle)
@@ -433,10 +446,21 @@ class PlayerActivity : AppCompatActivity() {
         txtPosition = findViewById(R.id.txt_player_position)
         txtDuration = findViewById(R.id.txt_player_duration)
         seekBar = findViewById(R.id.seek_player)
+        btnPlayPause = findViewById(R.id.btn_play_pause)
         btnPrev = findViewById(R.id.btn_prev_episode)
         btnNext = findViewById(R.id.btn_next_episode)
+        btnSeekBack = findViewById(R.id.btn_seek_back)
+        btnSeekFwd = findViewById(R.id.btn_seek_fwd)
         btnPip = findViewById(R.id.btn_pip)
+        btnLanguage = findViewById(R.id.btn_language)
+        txtLanguage = findViewById(R.id.txt_btn_language)
+        btnServers = findViewById(R.id.btn_servers)
+        txtServer = findViewById(R.id.txt_btn_server)
         btnCc = findViewById(R.id.btn_cc)
+        btnQuality = findViewById(R.id.btn_quality)
+        txtQuality = findViewById(R.id.txt_btn_quality)
+        btnSpeed = findViewById(R.id.btn_speed)
+        txtSpeed = findViewById(R.id.txt_btn_speed)
         loadingOverlay = findViewById(R.id.player_loading)
         txtLoading = findViewById(R.id.txt_player_loading)
         errorOverlay = findViewById(R.id.player_error)
@@ -469,14 +493,18 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun setupUi() {
         btnBack.setOnClickListener { finish() }
-        btnLock.setOnClickListener { toggleLock() }
         btnRotate.setOnClickListener {
             prefs.landscape = !prefs.landscape
             applyOrientation()
             scheduleHide()
         }
+        btnDownload.setOnClickListener { showDownloadSheet() }
+        btnEpisodes.setOnClickListener { showEpisodesSheet() }
         btnSettings.setOnClickListener { showSettingsSheet() }
+        btnPlayPause.setOnClickListener { togglePlayPause() }
         btnCenterPlay.setOnClickListener { togglePlayPause() }
+        btnSeekBack.setOnClickListener { seekBy(-10_000L, null) }
+        btnSeekFwd.setOnClickListener { seekBy(10_000L, null) }
         btnPip.setOnClickListener { enterPipMode() }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -485,7 +513,11 @@ class PlayerActivity : AppCompatActivity() {
         }
         btnPrev.setOnClickListener { prevEpisodeNumber()?.let { playEpisode(it) } }
         btnNext.setOnClickListener { nextEpisodeNumber()?.let { playEpisode(it) } }
+        btnLanguage.setOnClickListener { showAudioSheet() }
+        btnServers.setOnClickListener { showAudioSheet() }
         btnCc.setOnClickListener { toggleCc() }
+        btnQuality.setOnClickListener { showQualityDialog() }
+        btnSpeed.setOnClickListener { showSpeedDialog() }
         skipPill.setOnClickListener {
             val range = activeSkipRange ?: return@setOnClickListener
             player?.seekTo((range.end * 1000.0).toLong())
@@ -550,12 +582,8 @@ class PlayerActivity : AppCompatActivity() {
             }
         })
         playerTouch.setOnTouchListener { _, event ->
-            if (controlsLocked) {
-                true
-            } else {
-                gestures.onTouchEvent(event)
-                true
-            }
+            gestures.onTouchEvent(event)
+            true
         }
     }
 
@@ -787,6 +815,10 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun bindOfflineUi() {
+        btnDownload.visibility = View.GONE
+        btnEpisodes.visibility = View.GONE
+        btnLanguage.visibility = View.GONE
+        btnServers.visibility = View.GONE
         btnPrev.visibility = View.GONE
         btnNext.visibility = View.GONE
         // Offline downloads keep their subtitles inside Kuro, so leave CC available when present.
@@ -795,6 +827,7 @@ class PlayerActivity : AppCompatActivity() {
         } else {
             View.GONE
         }
+        btnQuality.visibility = View.GONE
     }
 
     private fun playSource(source: StreamSource, resumeAt: Long, isFallback: Boolean) {
@@ -1022,49 +1055,26 @@ class PlayerActivity : AppCompatActivity() {
         updateControls()
     }
 
-    private fun toggleLock() {
-        controlsLocked = !controlsLocked
-        btnLock.setImageResource(if (controlsLocked) R.drawable.ic_lock else R.drawable.ic_lock_open)
-        btnLock.contentDescription = getString(
-            if (controlsLocked) R.string.unlock_controls else R.string.lock_controls,
-        )
-        if (controlsLocked) {
-            controlsVisible = false
-            handler.removeCallbacks(hideControlsRunnable)
-        } else {
-            controlsVisible = true
-            scheduleHide()
-        }
-        updateControls()
-    }
-
     private fun toggleControls() {
-        if (inPip || controlsLocked) return
+        if (inPip) return
         controlsVisible = !controlsVisible
         updateControls()
         if (controlsVisible) scheduleHide() else handler.removeCallbacks(hideControlsRunnable)
     }
 
     private fun updateControls() {
-        val showChrome = controlsVisible && !inPip && !controlsLocked
+        val showChrome = controlsVisible && !inPip
         val vis = if (showChrome) View.VISIBLE else View.GONE
         topScrim.visibility = vis
         topBar.visibility = vis
         bottomScrim.visibility = vis
         bottomBar.visibility = vis
-        // Center transport (prev / play-pause / next) stays visible whenever controls are shown.
-        centerControls.visibility = vis
-        btnLock.visibility = if (inPip) View.GONE else if (controlsVisible || controlsLocked) View.VISIBLE else View.GONE
+        // ExoPlayer-style center play/pause stays visible whenever the controls are shown.
+        btnCenterPlay.visibility = vis
         watermark.visibility = if (inPip) View.GONE else View.VISIBLE
-        if (inPip || controlsLocked) {
-            skipPill.visibility = View.GONE
-        } else if (activeSkipRange != null) {
-            skipPill.visibility = View.VISIBLE
-        } else {
-            skipPill.visibility = View.GONE
-        }
+        if (inPip) skipPill.visibility = View.GONE
         watermark.animate()
-            .translationY(if (showChrome) -dp(62).toFloat() else 0f)
+            .translationY(if (showChrome) -dp(82).toFloat() else 0f)
             .setDuration(200L)
             .start()
     }
@@ -1073,6 +1083,7 @@ class PlayerActivity : AppCompatActivity() {
         val exo = player
         val playing = exo?.isPlaying == true
         val ended = exo?.playbackState == Player.STATE_ENDED
+        btnPlayPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         btnCenterPlay.setImageResource(
             when {
                 playing -> R.drawable.ic_pause
@@ -1086,7 +1097,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun scheduleHide() {
         handler.removeCallbacks(hideControlsRunnable)
-        if (!inPip && !controlsLocked && player?.isPlaying == true && nextUpCard.visibility != View.VISIBLE) {
+        if (!inPip && player?.isPlaying == true && nextUpCard.visibility != View.VISIBLE) {
             handler.postDelayed(hideControlsRunnable, 3200L)
         }
     }
@@ -1123,7 +1134,7 @@ class PlayerActivity : AppCompatActivity() {
         if (range != null && label != null) {
             activeSkipRange = range
             txtSkip.text = label
-            skipPill.visibility = if (!inPip && !controlsLocked) View.VISIBLE else View.GONE
+            if (skipPill.visibility != View.VISIBLE) skipPill.visibility = View.VISIBLE
         } else {
             activeSkipRange = null
             if (skipPill.visibility != View.GONE) skipPill.visibility = View.GONE
@@ -1172,6 +1183,11 @@ class PlayerActivity : AppCompatActivity() {
         parts.add(AudioMode.label(currentAudioKey))
         currentSource?.server?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
         txtSubtitle.text = parts.joinToString(" · ")
+        txtLanguage.text = AudioMode.shortLabel(currentAudioKey)
+        val serverLabel = currentSource?.server?.takeIf { it.isNotBlank() }
+            ?: currentSource?.id
+            ?: if (isLocal) "Offline" else "Servers"
+        txtServer.text = serverLabel
     }
 
     private fun toggleCc() {
@@ -1212,9 +1228,18 @@ class PlayerActivity : AppCompatActivity() {
 
     // ------------------------------------------------------- speed / quality
 
+    private fun updateSpeedUi() {
+        txtSpeed.text = Format.speed(prefs.speed)
+    }
+
     private fun setSpeed(speed: Float) {
         prefs.speed = speed
         player?.setPlaybackSpeed(speed)
+        updateSpeedUi()
+    }
+
+    private fun updateQualityUi() {
+        txtQuality.text = qualityCap?.let { "${it}p" } ?: "Auto"
     }
 
     private fun applyQualityCap() {
@@ -1233,6 +1258,37 @@ class PlayerActivity : AppCompatActivity() {
             selector.buildUponParameters()
                 .setMaxVideoSize(w, h),
         )
+    }
+
+    private fun showSpeedDialog() {
+        val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+        val labels = speeds.map { Format.speed(it) }.toTypedArray()
+        val checked = speeds.indexOfFirst { abs(it - prefs.speed) < 0.01f }.coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Playback speed")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                setSpeed(speeds[which])
+                dialog.dismiss()
+                scheduleHide()
+            }
+            .show()
+    }
+
+    private fun showQualityDialog() {
+        val labels = arrayOf("Auto", "1080p", "720p", "480p", "360p")
+        val caps = arrayOf<Int?>(null, 1080, 720, 480, 360)
+        val checked = caps.indexOf(qualityCap).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Video quality cap")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                qualityCap = caps[which]
+                applyQualityCap()
+                updateQualityUi()
+                dialog.dismiss()
+                Toast.makeText(this, "Quality cap: ${labels[which]}", Toast.LENGTH_SHORT).show()
+                scheduleHide()
+            }
+            .show()
     }
 
     // ---------------------------------------------------------- persistence
@@ -1658,41 +1714,9 @@ class PlayerActivity : AppCompatActivity() {
         val swAuto = content.findViewById<SwitchMaterial>(R.id.switch_auto_next)
         val speedGroup = content.findViewById<ChipGroup>(R.id.settings_speed_group)
         val qualityGroup = content.findViewById<ChipGroup>(R.id.settings_quality_group)
-        val actions = content.findViewById<View>(R.id.settings_actions)
-        val settingsNow = content.findViewById<TextView>(R.id.settings_now)
-        val ccRow = content.findViewById<View>(R.id.settings_cc_row)
-        val qualityTitle = content.findViewById<View>(R.id.settings_quality_title)
 
         content.findViewById<TextView>(R.id.settings_version)?.text =
             "KURO ${com.kozy.kuro.data.Updater.installedVersionName(this)} · STREAMS FROM PUBLIC SOURCES"
-
-        if (isLocal) {
-            actions.visibility = View.GONE
-            settingsNow.visibility = View.GONE
-            qualityTitle.visibility = View.GONE
-            qualityGroup.visibility = View.GONE
-            if (btnCc.visibility != View.VISIBLE) ccRow.visibility = View.GONE
-        } else {
-            val serverLabel = currentSource?.server?.takeIf { it.isNotBlank() }
-                ?: currentSource?.id
-                ?: "Auto"
-            settingsNow.text = buildString {
-                append("EP $currentEp · ${AudioMode.label(currentAudioKey)} · $serverLabel")
-                append(" · ${qualityCap?.let { "${it}p" } ?: "Auto"} · ${Format.speed(prefs.speed)}")
-            }
-            content.findViewById<View>(R.id.settings_audio).setOnClickListener {
-                dialog.dismiss()
-                showAudioSheet()
-            }
-            content.findViewById<View>(R.id.settings_episodes).setOnClickListener {
-                dialog.dismiss()
-                showEpisodesSheet()
-            }
-            content.findViewById<View>(R.id.settings_download).setOnClickListener {
-                dialog.dismiss()
-                showDownloadSheet()
-            }
-        }
         swCc.isChecked = prefs.ccEnabled
         swAuto.isChecked = prefs.autoNext
         swCc.setOnCheckedChangeListener { _, checked ->
@@ -1726,6 +1750,7 @@ class PlayerActivity : AppCompatActivity() {
             val cap = chip.tag as? Int ?: return@setOnCheckedStateChangeListener
             qualityCap = cap.takeIf { it > 0 }
             applyQualityCap()
+            updateQualityUi()
         }
         dialog.show()
     }
