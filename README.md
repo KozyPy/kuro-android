@@ -44,10 +44,10 @@ The release APK is written to `app/build/outputs/apk/release/app-release.apk`.
 Optional version overrides for CI/tag builds:
 
 ```bash
-KURO_VERSION_NAME=1.1.1 KURO_VERSION_CODE=10101 ./gradlew assembleRelease
+KURO_VERSION_NAME=1.1.2 KURO_VERSION_CODE=10102 ./gradlew assembleRelease
 ```
 
-When a tag like `v1.1.1` is pushed, GitHub Actions sets the version from the tag, runs unit tests, builds the debug/release APKs, publishes a GitHub Release with `app-release.apk` and `kuro-release-<tag>.apk`, and runs the instrumented UI test on an Android API 34 emulator.
+When a tag like `v1.1.2` is pushed, GitHub Actions sets the version from the tag, runs unit tests, builds the debug/release APKs, publishes a GitHub Release with `app-release.apk` and `kuro-release-<tag>.apk`, and runs the instrumented UI test on an Android API 34 emulator.
 
 ## Project structure
 
@@ -65,7 +65,7 @@ docs/                  static promo site (GitHub Pages)
 
 ## How offline downloads work
 
-- The player's download sheet lists every source for the current episode and audio language. MP4 sources are listed first with a clear label; HLS sources show how many subtitle tracks they include.
+- The player's download sheet has an **Audio & Language** row: pick **SUB** or any available **DUB** language (English, Hindi, Tamil, Telugu, Kannada, ...) without changing what you're currently watching. It lists every source for that audio language; MP4 sources come first, and HLS sources show how many subtitle tracks they include.
 - If stream metadata is not ready yet, the sheet fetches the download options on demand instead of closing with a toast.
 - The sheet is forced to expanded state so options are not hidden on short/landscape screens.
 - Downloads are keyed by anime + episode + audio language. Failed downloads can be retried from the Library tab.

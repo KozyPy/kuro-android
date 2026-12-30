@@ -15,8 +15,8 @@ android {
         applicationId "com.kozy.kuro"
         minSdk 24
         targetSdk 34
-        versionCode envVersionCode ?: 10101
-        versionName envVersionName ?: "1.1.1"
+        versionCode envVersionCode ?: 10102
+        versionName envVersionName ?: "1.1.2"
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

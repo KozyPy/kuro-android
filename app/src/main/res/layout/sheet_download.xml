@@ -36,6 +36,36 @@
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:fontFamily="@font/geistmono_medium"
+        android:letterSpacing="0.16"
+        android:paddingStart="20dp"
+        android:text="AUDIO &amp; LANGUAGE"
+        android:textColor="@color/text_tertiary"
+        android:textSize="10sp" />
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:clipToPadding="false"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:scrollbars="none">
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/download_audio_group"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:chipSpacingHorizontal="8dp"
+            app:selectionRequired="true"
+            app:singleLine="true"
+            app:singleSelection="true" />
+    </HorizontalScrollView>
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -60,7 +90,7 @@
             android:layout_weight="1"
             android:fontFamily="@font/geist_regular"
             android:lineSpacingExtra="2dp"
-            android:text="MP4 picks save one file to Gallery › Movies/Kuro. HLS picks save video + audio + subtitles offline inside Kuro. Subtitles from the source are kept for offline playback."
+            android:text="Pick SUB or a DUB language above, then choose a server. MP4 saves one file to Gallery › Movies/Kuro. HLS saves video + audio + subtitles offline inside Kuro."
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
     </LinearLayout>

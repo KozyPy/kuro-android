@@ -1240,62 +1240,116 @@ class PlayerActivity : AppCompatActivity() {
         val dialog = buildSheet()
         val content = layoutInflater.inflate(R.layout.sheet_download, null)
         dialog.setContentView(content)
+        val audioGroup = content.findViewById<ChipGroup>(R.id.download_audio_group)
+        val subtitle = content.findViewById<TextView>(R.id.download_subtitle)
+        val container = content.findViewById<LinearLayout>(R.id.download_sources_container)
+
+        // The download audio is independent of what is currently playing: the
+        // user can pick SUB or any DUB language right from this sheet.
+        var selectedAudioKey = currentAudioKey
+        val cache = mutableMapOf<String, StreamResponse>()
+        var loadJob: Job? = null
+        var tabsBuilt = false
+        var loadFor: (String) -> Unit = {}
+
+        fun showSheetMessage(audioKey: String, message: String) {
+            subtitle.text = "Episode $currentEp · ${AudioMode.label(audioKey)}"
+            container.removeAllViews()
+            val tv = TextView(this)
+            tv.text = message
+            tv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            tv.setPadding(0, dp(16), 0, dp(8))
+            container.addView(tv)
+        }
+
+        fun populateAudioTabs(res: StreamResponse) {
+            if (tabsBuilt) return
+            tabsBuilt = true
+            audioGroup.setOnCheckedStateChangeListener(null)
+            audioGroup.removeAllViews()
+            for (tab in buildAudioTabs(res)) {
+                audioGroup.addChoice(tab.label, checked = tab.key == selectedAudioKey, tagValue = tab.key)
+            }
+            audioGroup.setOnCheckedStateChangeListener { group, ids ->
+                if (ids.isEmpty()) return@setOnCheckedStateChangeListener
+                val chip = group.findViewById<Chip>(ids.first()) ?: return@setOnCheckedStateChangeListener
+                val key = chip.tag as? String ?: return@setOnCheckedStateChangeListener
+                if (key == selectedAudioKey) return@setOnCheckedStateChangeListener
+                selectedAudioKey = key
+                loadFor(key)
+            }
+        }
+
+        loadFor = { key ->
+            loadJob?.cancel()
+            val cached = cache[key]
+            if (cached != null) {
+                bindDownloadSources(cached, key, dialog, content)
+            } else {
+                showSheetMessage(key, "Fetching ${AudioMode.label(key)} download options…")
+                loadJob = lifecycleScope.launch {
+                    try {
+                        val fetched = repo.stream(animeId, currentEp, key)
+                        cache[key] = fetched
+                        if (dialog.isShowing && selectedAudioKey == key) {
+                            if (!tabsBuilt) populateAudioTabs(fetched)
+                            bindDownloadSources(fetched, key, dialog, content)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        if (dialog.isShowing && selectedAudioKey == key) {
+                            val reason = e.message?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""
+                            showSheetMessage(
+                                key,
+                                "Couldn't load ${AudioMode.label(key)} download options$reason. Check your connection and tap the language again to retry.",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        dialog.setOnDismissListener { loadJob?.cancel() }
+
         val res = currentStream
         if (res != null && res.sources.any { it.url.isNotBlank() }) {
-            bindDownloadSources(res, dialog, content)
+            cache[selectedAudioKey] = res
+            populateAudioTabs(res)
+            bindDownloadSources(res, selectedAudioKey, dialog, content)
             dialog.show()
             return
         }
 
         // Stream metadata is not ready yet (or had no playable source): fetch the
         // download options right here instead of making the user tap again later.
-        val subtitle = content.findViewById<TextView>(R.id.download_subtitle)
-        val container = content.findViewById<LinearLayout>(R.id.download_sources_container)
-        subtitle.text = "Episode $currentEp · ${AudioMode.label(currentAudioKey)}"
-        val loading = TextView(this)
-        loading.text = "Fetching download options…"
-        loading.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-        loading.setPadding(0, dp(16), 0, dp(8))
-        container.addView(loading)
+        showSheetMessage(selectedAudioKey, "Fetching download options…")
         dialog.show()
-        val job = lifecycleScope.launch {
-            try {
-                val fetched = repo.stream(animeId, currentEp, currentAudioKey)
-                if (dialog.isShowing) bindDownloadSources(fetched, dialog, content)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                if (dialog.isShowing) {
-                    container.removeAllViews()
-                    val msg = TextView(this@PlayerActivity)
-                    val reason = e.message?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""
-                    msg.text = "Couldn't load download options$reason. Check your connection and try again."
-                    msg.setTextColor(ContextCompat.getColor(this@PlayerActivity, R.color.text_secondary))
-                    msg.setPadding(0, dp(16), 0, dp(8))
-                    container.addView(msg)
-                }
-            }
-        }
-        dialog.setOnDismissListener { job.cancel() }
+        loadFor(selectedAudioKey)
     }
 
-    private fun bindDownloadSources(res: StreamResponse, dialog: BottomSheetDialog, content: View) {
+    private fun bindDownloadSources(
+        res: StreamResponse,
+        audioKey: String,
+        dialog: BottomSheetDialog,
+        content: View,
+    ) {
         val container = content.findViewById<LinearLayout>(R.id.download_sources_container)
         val subtitle = content.findViewById<TextView>(R.id.download_subtitle)
         container.removeAllViews()
         val inflater = LayoutInflater.from(this)
-        val taskId = DownloadManager.taskId(animeId, currentEp, currentAudioKey)
+        val taskId = DownloadManager.taskId(animeId, currentEp, audioKey)
         val existing = DownloadManager.get(taskId)
+        val audioLabel = AudioMode.label(audioKey)
         // Single-file MP4 sources first (muxed audio, exported to Gallery), then
         // HLS sources (saved offline with video + audio + subtitles).
         val sources = res.sources
             .filter { it.url.isNotBlank() }
             .sortedByDescending { it.kind.equals("mp4", ignoreCase = true) }
         if (sources.isEmpty()) {
-            subtitle.text = "Episode $currentEp · ${AudioMode.label(currentAudioKey)}"
+            subtitle.text = "Episode $currentEp · $audioLabel"
             val tv = TextView(this)
-            tv.text = "No downloadable sources for this episode in ${AudioMode.label(currentAudioKey)}. " +
-                "Try another audio language or server from the player controls, then tap download again."
+            tv.text = "No downloadable sources for this episode in $audioLabel. " +
+                "Pick another language above, or try another episode."
             tv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
             tv.setPadding(0, dp(16), 0, dp(8))
             container.addView(tv)
@@ -1303,9 +1357,9 @@ class PlayerActivity : AppCompatActivity() {
         }
         val hasMp4 = sources.any { it.kind.equals("mp4", ignoreCase = true) }
         subtitle.text = if (hasMp4) {
-            "Episode $currentEp · ${AudioMode.label(currentAudioKey)} · MP4 saves one file to Gallery · HLS keeps video + audio + subtitles offline in Kuro"
+            "Episode $currentEp · $audioLabel · MP4 saves one file to Gallery · HLS keeps video + audio + subtitles offline in Kuro"
         } else {
-            "Episode $currentEp · ${AudioMode.label(currentAudioKey)} · HLS keeps video + audio + subtitles offline in Kuro"
+            "Episode $currentEp · $audioLabel · HLS keeps video + audio + subtitles offline in Kuro"
         }
         val mp4Sources = sources.filter { it.kind.equals("mp4", ignoreCase = true) }
         val anySubtitled = sources.any { it.subtitles.isNotEmpty() }
@@ -1328,7 +1382,7 @@ class PlayerActivity : AppCompatActivity() {
             } else {
                 metaParts.add("no subtitles")
             }
-            if (source.id == currentSource?.id) metaParts.add("Now playing")
+            if (audioKey == currentAudioKey && source.id == currentSource?.id) metaParts.add("Now playing")
             if (source.id == recommendedId) metaParts.add("Recommended")
             row.meta.text = metaParts.joinToString(" · ")
             row.badge.text = if (isMp4) "MP4" else "HLS"
@@ -1340,22 +1394,23 @@ class PlayerActivity : AppCompatActivity() {
                     else -> R.drawable.ic_download
                 },
             )
-            root.setOnClickListener { startDownloadFor(source, dialog) }
+            root.setOnClickListener { startDownloadFor(source, audioKey, dialog) }
             container.addView(root)
         }
     }
 
-    private fun startDownloadFor(source: StreamSource, dialog: BottomSheetDialog) {
+    private fun startDownloadFor(source: StreamSource, audioKey: String, dialog: BottomSheetDialog) {
         val kind = if (source.kind.equals("mp4", ignoreCase = true)) "mp4" else "hls"
         val serverName = source.server.ifBlank { source.id }
+        val audioLabel = AudioMode.label(audioKey)
         val request = DownloadRequest(
-            id = DownloadManager.taskId(animeId, currentEp, currentAudioKey),
+            id = DownloadManager.taskId(animeId, currentEp, audioKey),
             animeId = animeId,
             title = animeTitle,
             poster = posterUrl,
             episode = currentEp,
-            audioKey = currentAudioKey,
-            audioLabel = AudioMode.label(currentAudioKey),
+            audioKey = audioKey,
+            audioLabel = audioLabel,
             server = serverName,
             sourceId = source.id,
             kind = kind,
@@ -1367,12 +1422,12 @@ class PlayerActivity : AppCompatActivity() {
         if (existing != null) {
             when (existing.status) {
                 DownloadManager.STATUS_COMPLETED -> {
-                    Toast.makeText(this, "Episode $currentEp is already downloaded", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Episode $currentEp ($audioLabel) is already downloaded", Toast.LENGTH_SHORT).show()
                     dialog.dismiss()
                     return
                 }
                 DownloadManager.STATUS_QUEUED, DownloadManager.STATUS_DOWNLOADING -> {
-                    Toast.makeText(this, "Episode $currentEp is already downloading", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Episode $currentEp ($audioLabel) is already downloading", Toast.LENGTH_SHORT).show()
                     dialog.dismiss()
                     return
                 }
@@ -1391,7 +1446,7 @@ class PlayerActivity : AppCompatActivity() {
         DownloadManager.enqueue(this, request)
         Toast.makeText(
             this,
-            "Download started · $serverName · EP $currentEp (${AudioMode.label(currentAudioKey)})",
+            "Download started · $serverName · EP $currentEp ($audioLabel)",
             Toast.LENGTH_SHORT,
         ).show()
         dialog.dismiss()
