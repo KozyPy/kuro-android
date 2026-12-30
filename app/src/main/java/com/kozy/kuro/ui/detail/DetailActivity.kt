@@ -28,7 +28,7 @@ import com.kozy.kuro.data.KuroPrefs
 import com.kozy.kuro.data.ServiceLocator
 import com.kozy.kuro.ui.adapters.AnimeCardAdapter
 import com.kozy.kuro.ui.adapters.CharacterAdapter
-import com.kozy.kuro.ui.adapters.EpisodeCellAdapter
+import com.kozy.kuro.ui.adapters.EpisodeCardAdapter
 import com.kozy.kuro.ui.player.PlayerActivity
 import com.kozy.kuro.util.Format
 import com.kozy.kuro.util.ImageLoader
@@ -75,7 +75,7 @@ class DetailActivity : AppCompatActivity() {
     private var detail: AnimeDetail? = null
     private var loading = false
     private var synopsisExpanded = false
-    private var episodesAdapter: EpisodeCellAdapter? = null
+    private var episodesAdapter: EpisodeCardAdapter? = null
     private var episodeNumbers: List<Int> = emptyList()
     private var ranges: List<Pair<String, List<Int>>> = emptyList()
     private var selectedEpisode = 1
@@ -235,8 +235,8 @@ class DetailActivity : AppCompatActivity() {
         if (episodeNumbers.isEmpty()) episodeNumbers = listOf(1)
         epCount.text = "${episodeNumbers.size} EPISODE" + if (episodeNumbers.size == 1) "" else "S"
 
-        ranges = if (episodeNumbers.size > 60) {
-            episodeNumbers.chunked(50).map { chunk -> "${chunk.first()}–${chunk.last()}" to chunk }
+        ranges = if (episodeNumbers.size > 48) {
+            episodeNumbers.chunked(24).map { chunk -> "${chunk.first()}–${chunk.last()}" to chunk }
         } else {
             listOf("All episodes" to episodeNumbers)
         }
@@ -245,9 +245,15 @@ class DetailActivity : AppCompatActivity() {
         val focusEpisode = progress?.episode?.takeIf { episodeNumbers.contains(it) } ?: episodeNumbers.first()
         val startRange = ranges.indexOfFirst { it.second.contains(focusEpisode) }.coerceAtLeast(0)
 
-        episodesRecycler.layoutManager = GridLayoutManager(this, 5)
+        val epMap = if (d.episodes.isNotEmpty()) {
+            d.episodes.filter { it.number > 0 }.associateBy { it.number }
+        } else {
+            emptyMap()
+        }
+        val fallbackImage = listOfNotNull(d.cover.ifBlank { d.poster })
+        episodesRecycler.layoutManager = GridLayoutManager(this, 2)
         selectedEpisode = focusEpisode
-        episodesAdapter = EpisodeCellAdapter(emptyList(), focusEpisode) { ep ->
+        episodesAdapter = EpisodeCardAdapter(emptyList(), focusEpisode, epMap, d.title, fallbackImage.firstOrNull() ?: "") { ep ->
             selectedEpisode = ep
             episodesAdapter?.select(ep)
             showEpisodeInfo(ep)

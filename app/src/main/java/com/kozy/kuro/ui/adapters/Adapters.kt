@@ -15,6 +15,8 @@ import com.kozy.kuro.R
 import com.kozy.kuro.data.AnimeCard
 import com.kozy.kuro.data.AudioMode
 import com.kozy.kuro.data.Character
+import com.kozy.kuro.data.Episode
+import com.kozy.kuro.data.EpisodeInfo
 import com.kozy.kuro.data.HeroSlide
 import com.kozy.kuro.data.PrefsStore
 import com.kozy.kuro.data.Top10Item
@@ -185,6 +187,59 @@ class EpisodeCellAdapter(
         holder.text.text = number.toString()
         holder.text.isSelected = number == selected
         holder.text.setOnClickListener { onClick(number) }
+    }
+}
+
+/** Two-column episode cards: thumbnail, episode label, meta and description text. */
+class EpisodeCardAdapter(
+    private var numbers: List<Int>,
+    private var selected: Int,
+    private val episodes: Map<Int, Episode>,
+    private val animeTitle: String,
+    private val fallbackImage: String,
+    private val onClick: (Int) -> Unit,
+) : RecyclerView.Adapter<EpisodeCardAdapter.VH>() {
+
+    class VH(view: View) : RecyclerView.ViewHolder(view) {
+        val image: ShapeableImageView = view.findViewById(R.id.ep_card_image)
+        val badge: TextView = view.findViewById(R.id.ep_card_badge)
+        val title: TextView = view.findViewById(R.id.ep_card_title)
+        val meta: TextView = view.findViewById(R.id.ep_card_meta)
+        val desc: TextView = view.findViewById(R.id.ep_card_desc)
+    }
+
+    fun submit(newNumbers: List<Int>, newSelected: Int) {
+        numbers = newNumbers
+        selected = newSelected
+        notifyDataSetChanged()
+    }
+
+    fun select(number: Int) {
+        if (selected == number) return
+        selected = number
+        notifyDataSetChanged()
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+        val view = LayoutInflater.from(parent.context).inflate(R.layout.item_episode_card, parent, false)
+        return VH(view)
+    }
+
+    override fun getItemCount(): Int = numbers.size
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        val number = numbers[position]
+        val episode = episodes[number] ?: Episode(number = number)
+        val info = EpisodeInfo.build(episode, number, animeTitle, "")
+        holder.badge.text = "EP $number"
+        holder.title.text = info.title
+        holder.meta.text = info.meta
+        holder.meta.visibility = if (info.meta.isBlank()) View.GONE else View.VISIBLE
+        holder.desc.text = info.description
+        val thumb = episode.thumbnail?.takeIf { it.isNotBlank() } ?: fallbackImage
+        ImageLoader.load(holder.image, thumb)
+        holder.itemView.isSelected = number == selected
+        holder.itemView.setOnClickListener { onClick(number) }
     }
 }
 

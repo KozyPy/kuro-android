@@ -35,6 +35,10 @@
     <string name="skip_intro">Skip intro</string>
     <string name="skip_outro">Skip outro</string>
     <string name="next_episode">Next episode</string>
+    <string name="previous_episode">Previous episode</string>
+    <string name="lock_controls">Lock controls</string>
+    <string name="unlock_controls">Unlock controls</string>
+    <string name="rotate_screen">Rotate screen</string>
     <string name="offline">Offline</string>
     <string name="downloading">Downloading</string>
     <string name="completed">Completed</string>
