@@ -115,4 +115,14 @@ class HlsPlaylistTest {
         assertEquals("YES", attrs["DEFAULT"])
         assertEquals("audio/hin.m3u8?x=1,2", attrs["URI"])
     }
+
+    @Test
+    fun parsesContentRangeHeadersForResumedDownloads() {
+        assertEquals(0L to 902545140L, DownloadManager.parseContentRange("bytes 0-1023/902545140"))
+        assertEquals(1024L to 902545140L, DownloadManager.parseContentRange("bytes 1024-2047/902545140"))
+        assertEquals(-1L to 902545140L, DownloadManager.parseContentRange("bytes */902545140"))
+        assertEquals(512L to -1L, DownloadManager.parseContentRange("bytes 512-1023/*"))
+        assertNull(DownloadManager.parseContentRange(null))
+        assertNull(DownloadManager.parseContentRange("items 0-1/2"))
+    }
 }

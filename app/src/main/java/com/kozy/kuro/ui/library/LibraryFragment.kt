@@ -20,6 +20,7 @@ import com.kozy.kuro.data.DownloadManager
 import com.kozy.kuro.data.DownloadRequest
 import com.kozy.kuro.data.DownloadTask
 import com.kozy.kuro.data.KuroPrefs
+import com.kozy.kuro.data.ServiceLocator
 import com.kozy.kuro.data.Updater
 import com.kozy.kuro.ui.detail.DetailActivity
 import com.kozy.kuro.ui.main.BrowseNavigator
@@ -145,34 +146,89 @@ class LibraryFragment : Fragment(R.layout.fragment_library) {
             DownloadManager.STATUS_QUEUED, DownloadManager.STATUS_DOWNLOADING -> {
                 DownloadManager.cancel(ctx, task.id)
             }
-            DownloadManager.STATUS_FAILED -> {
-                val direct = task.direct
-                if (direct.isNullOrBlank()) {
-                    Toast.makeText(ctx, "Source expired — open the episode to download again", Toast.LENGTH_SHORT)
-                        .show()
-                    return
-                }
-                DownloadManager.enqueue(
-                    ctx,
-                    DownloadRequest(
-                        id = task.id,
-                        animeId = task.animeId,
-                        title = task.title,
-                        poster = task.poster,
-                        episode = task.episode,
-                        audioKey = task.audioKey,
-                        audioLabel = task.audioLabel,
-                        server = task.server,
-                        sourceId = task.sourceId,
-                        kind = task.kind,
-                        direct = direct,
-                        referer = task.referer,
-                        subtitles = task.subtitles.orEmpty(),
-                    ),
-                )
-            }
+            DownloadManager.STATUS_FAILED -> retryDownload(task)
             DownloadManager.STATUS_COMPLETED -> openLocal(task)
         }
+    }
+
+    /**
+     * Retries a failed download. Stream URLs are often time-limited or tied to
+     * a session, so fetch a fresh URL for the same source before falling back
+     * to the stored one.
+     */
+    private fun retryDownload(task: DownloadTask) {
+        val ctx = requireContext()
+        val animeId = task.animeId
+        if (animeId.isNullOrBlank()) {
+            enqueueRetry(
+                task, task.direct, task.referer, task.subtitles.orEmpty(), task.server, task.sourceId,
+                resume = task.kind.equals("mp4", ignoreCase = true),
+            )
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            var direct = task.direct
+            var referer = task.referer
+            var subtitles = task.subtitles.orEmpty()
+            var server = task.server
+            var sourceId = task.sourceId
+            var resume = task.kind.equals("mp4", ignoreCase = true)
+            try {
+                val res = ServiceLocator.repository.stream(animeId, task.episode, task.audioKey)
+                val fresh = res.sources.firstOrNull { it.id == task.sourceId }
+                    ?: res.sources.firstOrNull { it.server == task.server }
+                    ?: res.sources.firstOrNull { it.kind.equals(task.kind, ignoreCase = true) && it.url.isNotBlank() }
+                if (fresh != null && fresh.url.isNotBlank()) {
+                    // Only resume partial bytes when it's still the same source.
+                    resume = resume && fresh.id == task.sourceId
+                    direct = fresh.url
+                    referer = "https://www.anivault.co/"
+                    subtitles = fresh.subtitles
+                    server = fresh.server.ifBlank { fresh.id }
+                    sourceId = fresh.id
+                }
+            } catch (_: Throwable) {
+                // API unreachable: fall back to the stored URL.
+            }
+            val finalDirect = direct
+            if (finalDirect.isNullOrBlank()) {
+                Toast.makeText(ctx, "Source expired — open the episode to download again", Toast.LENGTH_SHORT)
+                    .show()
+                return@launch
+            }
+            enqueueRetry(task, finalDirect, referer, subtitles, server, sourceId, resume)
+            Toast.makeText(ctx, "Retrying download", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun enqueueRetry(
+        task: DownloadTask,
+        direct: String?,
+        referer: String?,
+        subtitles: List<com.kozy.kuro.data.SubtitleTrack>,
+        server: String?,
+        sourceId: String?,
+        resume: Boolean,
+    ) {
+        DownloadManager.enqueue(
+            requireContext(),
+            DownloadRequest(
+                id = task.id,
+                animeId = task.animeId,
+                title = task.title,
+                poster = task.poster,
+                episode = task.episode,
+                audioKey = task.audioKey,
+                audioLabel = task.audioLabel,
+                server = server,
+                sourceId = sourceId,
+                kind = task.kind,
+                direct = direct,
+                referer = referer,
+                subtitles = subtitles,
+                resume = resume,
+            ),
+        )
     }
 
     private fun openLocal(task: DownloadTask) {

@@ -56,6 +56,8 @@ data class DownloadRequest(
     val direct: String? = null,
     val referer: String? = null,
     val subtitles: List<SubtitleTrack> = emptyList(),
+    /** Keep an existing `.part` file and resume it with HTTP Range requests. */
+    val resume: Boolean = false,
 )
 
 /** Persisted download record. */
@@ -261,12 +263,20 @@ object DownloadManager {
             updateTask(request.id) { it.copy(progress = clamped) }
         }
         try {
-            if (dir.exists()) dir.listFiles()?.forEach { it.deleteRecursively() }
+            val resuming = request.resume && request.kind.equals("mp4", ignoreCase = true) &&
+                File(dir, "video.mp4.part").let { it.exists() && it.length() > 0L }
+            val previousProgress = get(request.id)?.progress ?: 0
+            if (dir.exists()) {
+                dir.listFiles()?.forEach { f ->
+                    if (resuming && f.name == "video.mp4.part") return@forEach
+                    f.deleteRecursively()
+                }
+            }
             dir.mkdirs()
             updateTask(request.id) {
                 it.copy(
                     status = STATUS_DOWNLOADING,
-                    progress = 0,
+                    progress = if (resuming) previousProgress.coerceIn(1, 99) else 0,
                     error = null,
                     file = null,
                     localSubtitles = emptyList(),
@@ -300,30 +310,19 @@ object DownloadManager {
 
             if (!isPlaylist) {
                 val out = File(dir, "video.mp4")
-                val total = body.contentLength()
-                var written = 0L
-                first.use { resp ->
-                    val stream = resp.body?.byteStream() ?: throw IOException("Empty video body")
-                    stream.use { input ->
-                        FileOutputStream(out).use { output ->
-                            val buffer = ByteArray(128 * 1024)
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                output.write(buffer, 0, read)
-                                written += read
-                                if (total > 0) {
-                                    val now = System.currentTimeMillis()
-                                    if (now - lastProgressAt > 250) {
-                                        lastProgressAt = now
-                                        reportProgress(((written * 100) / total).toInt())
-                                    }
-                                }
-                            }
+                // Large progressive MP4s live on CDNs that regularly drop long
+                // connections (ECONNABORTED / "Software caused connection abort").
+                // Keep the partial file and resume with HTTP Range requests until
+                // the response is complete.
+                downloadProgressiveMp4(first, directUrl = direct, headers = headers, out = out, resume = request.resume) { written, total ->
+                    if (total > 0) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastProgressAt > 250) {
+                            lastProgressAt = now
+                            reportProgress(((written * 100) / total).toInt())
                         }
                     }
                 }
-                if (out.length() <= 0L) throw IOException("Downloaded file is empty")
 
                 // Export a copy to the gallery (Movies/Kuro) so it's visible in Gallery.
                 val safeTitle = safeFileName(request.title.orEmpty().ifBlank { "Kuro" })
@@ -417,7 +416,7 @@ object DownloadManager {
                 updateTask(request.id) {
                     it.copy(
                         status = STATUS_FAILED,
-                        error = e.message ?: e.javaClass.simpleName,
+                        error = friendlyError(e),
                     )
                 }
             } else {
@@ -638,32 +637,236 @@ object DownloadManager {
         }
     }
 
+    /**
+     * Streams a progressive MP4 into [out], resuming from the partial `.part`
+     * file with `Range` requests when the connection drops. [initial] is the
+     * already-opened first response from the playlist sniffing step. Gives up
+     * only after several consecutive attempts without progress.
+     */
+    private suspend fun downloadProgressiveMp4(
+        initial: Response,
+        directUrl: String,
+        headers: Map<String, String>,
+        out: File,
+        resume: Boolean = false,
+        onProgress: (written: Long, total: Long) -> Unit,
+    ) {
+        val part = File(out.parentFile, out.name + ".part")
+        val resumeExisting = resume && part.exists() && part.length() > 0L
+        if (!resumeExisting && part.exists()) part.delete()
+        out.delete()
+        var written = if (resumeExisting) part.length() else 0L
+        var total = -1L
+        var response: Response? = if (resumeExisting) {
+            // The sniffing request had no Range header; reopen with Range so we resume.
+            try {
+                initial.close()
+            } catch (_: Throwable) {
+            }
+            null
+        } else {
+            initial
+        }
+        var attempt = 0
+        var bestWritten = 0L
+        var stalled = 0
+        var lastError: Throwable? = null
+        val maxStalled = 6
+        val maxAttempts = 30
+
+        while (attempt < maxAttempts && stalled < maxStalled) {
+            try {
+                val resp = response ?: run {
+                    val builder = Request.Builder()
+                        .url(directUrl)
+                        .header("User-Agent", UA)
+                        .header("Accept-Encoding", "identity")
+                    headers.forEach { (key, value) -> builder.header(key, value) }
+                    if (written > 0L) builder.header("Range", "bytes=$written-")
+                    fetchOnce(builder.build())
+                }
+                response = null
+                val code = resp.code
+                if (code == 416 && written > 0L) {
+                    val rangeTotal = parseContentRange(resp.header("Content-Range"))?.second ?: -1L
+                    resp.close()
+                    if (rangeTotal > 0L && written == rangeTotal) {
+                        // Already have every byte from an earlier attempt.
+                        finishPart(part, out)
+                        return
+                    }
+                    // Range not satisfiable but we don't have the whole file: start over.
+                    written = 0L
+                    total = -1L
+                    FileOutputStream(part, false).close()
+                    stalled++
+                    delay(backoffMs(stalled))
+                    continue
+                }
+                if (code != 200 && code != 206) {
+                    resp.close()
+                    throw IOException("HTTP $code")
+                }
+
+                if (written > 0L && code == 200) {
+                    // Server ignored the Range header; restart from byte 0.
+                    written = 0L
+                    total = -1L
+                    FileOutputStream(part, false).close()
+                }
+                val body = resp.body ?: run {
+                    resp.close()
+                    throw IOException("Empty video body")
+                }
+                val contentLength = body.contentLength()
+                val range = if (code == 206) parseContentRange(resp.header("Content-Range")) else null
+                if (code == 206 && range != null && range.first != written) {
+                    resp.close()
+                    written = 0L
+                    total = -1L
+                    FileOutputStream(part, false).close()
+                    throw IOException("Unexpected range start ${range.first}")
+                }
+                if (code == 206) {
+                    val start = range?.first ?: written
+                    total = range?.second?.takeIf { it > 0L }
+                        ?: if (contentLength > 0L) start + contentLength else -1L
+                } else {
+                    total = contentLength
+                }
+                onProgress(written, total)
+
+                try {
+                    val input = body.byteStream()
+                    FileOutputStream(part, written > 0L).use { output ->
+                        val buffer = ByteArray(128 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            written += read
+                            onProgress(written, total)
+                        }
+                    }
+                } finally {
+                    resp.close()
+                }
+
+                if (total > 0L && written < total) {
+                    throw IOException("Connection closed early at $written/$total bytes")
+                }
+                if (part.length() <= 0L) throw IOException("Downloaded file is empty")
+                finishPart(part, out)
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                lastError = e
+                response?.close()
+                response = null
+                attempt++
+                // Trust what actually reached disk after a mid-stream failure.
+                written = if (part.exists()) part.length() else 0L
+                if (written > bestWritten) {
+                    bestWritten = written
+                    stalled = 0
+                } else {
+                    stalled++
+                }
+                if (attempt < maxAttempts && stalled < maxStalled) {
+                    delay(backoffMs(attempt))
+                }
+            }
+        }
+        val detail = lastError?.message?.takeIf { it.isNotBlank() }
+        throw IOException(
+            if (stalled >= maxStalled) "Connection lost at $written/$total bytes"
+            else detail ?: "Download failed after $attempt attempts",
+            lastError,
+        )
+    }
+
+    private fun finishPart(part: File, out: File) {
+        if (out.exists()) out.delete()
+        if (!part.renameTo(out)) {
+            part.inputStream().use { input ->
+                FileOutputStream(out).use { output -> input.copyTo(output, 128 * 1024) }
+            }
+            part.delete()
+        }
+    }
+
+    private fun backoffMs(attempt: Int): Long =
+        min(4000L, 400L * (1L shl min(attempt, 4)))
+
+    /** Parses `Content-Range: bytes 0-1023/902545140` into start/total. */
+    internal fun parseContentRange(header: String?): Pair<Long, Long>? {
+        val raw = header?.trim().orEmpty()
+        if (!raw.startsWith("bytes ", ignoreCase = true)) return null
+        val spec = raw.substringAfter(' ').trim()
+        val rangePart = spec.substringBefore('/').trim()
+        val totalPart = spec.substringAfter('/', "").trim()
+        val start = if (rangePart == "*") {
+            -1L
+        } else {
+            rangePart.substringBefore('-').trim().toLongOrNull() ?: return null
+        }
+        val total = totalPart.toLongOrNull() ?: -1L
+        return start to total
+    }
+
+    private fun friendlyError(e: Throwable): String {
+        val raw = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+        val lower = raw.lowercase(Locale.US)
+        val connectionProblem = listOf(
+            "software caused connection abort",
+            "connection reset",
+            "connection closed",
+            "connection lost",
+            "broken pipe",
+            "unexpected end of stream",
+            "timeout",
+            "timed out",
+            "failed to connect",
+            "network is unreachable",
+            "no route to host",
+            "unexpected range start",
+        ).any { it in lower }
+        return if (connectionProblem) "Connection lost — tap retry to resume" else raw
+    }
+
     private suspend fun fetchWithRetry(url: String, headers: Map<String, String>): Response {
         var last: Throwable? = null
-        for (attempt in 0 until 3) {
+        val attempts = 5
+        for (attempt in 0 until attempts) {
             try {
                 val response = fetchOnce(url, headers)
                 if (response.isSuccessful) return response
                 val code = response.code
                 response.close()
                 val err = IOException("HTTP $code for $url")
-                if (code in 400..499) throw err
+                val retryable = code == 408 || code == 429 || code in 500..599
+                if (code in 400..499 && !retryable) throw err
                 last = err
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
                 last = e
             }
-            if (attempt < 2) delay(350L * (attempt + 1))
+            if (attempt < attempts - 1) delay(backoffMs(attempt + 1))
         }
         throw last ?: IOException("Request failed: $url")
     }
 
-    private suspend fun fetchOnce(url: String, headers: Map<String, String>): Response =
+    private suspend fun fetchOnce(url: String, headers: Map<String, String>): Response {
+        val builder = Request.Builder().url(url).header("User-Agent", UA)
+        headers.forEach { (key, value) -> builder.header(key, value) }
+        return fetchOnce(builder.build())
+    }
+
+    private suspend fun fetchOnce(request: Request): Response =
         suspendCancellableCoroutine { cont ->
-            val builder = Request.Builder().url(url).header("User-Agent", UA)
-            headers.forEach { (key, value) -> builder.header(key, value) }
-            val call = client.newCall(builder.build())
+            val call = client.newCall(request)
             cont.invokeOnCancellation {
                 try {
                     call.cancel()
