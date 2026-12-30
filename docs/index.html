@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KURO — Premium Anime Streaming for Android</title>
+  <meta name="description" content="KURO is a fast, dark, native Android player for streaming anime. SUB &amp; DUB audio, multi-server playback, offline downloads with audio and subtitles, and one-tap in-app updates that keep your data." />
+  <meta name="theme-color" content="#050506" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="KURO — Anime, unfiltered." />
+  <meta property="og:description" content="Premium anime streaming for Android. Native HLS &amp; MP4 playback, offline downloads with audio and subtitles, and in-app updates that keep your data." />
+  <meta property="og:url" content="https://kozpyp.github.io/kuro-android/" />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%23050506'/%3E%3Cpath d='M82.5 63.3A30 30 0 1 1 82.5 44.7' fill='none' stroke='%23F5F5F4' stroke-linecap='round' stroke-width='7'/%3E%3Cpath d='M45 37v34M48 54l16-16M48 54l16 16' fill='none' stroke='%23F5F5F4' stroke-linecap='round' stroke-linejoin='round' stroke-width='6.5'/%3E%3Ccircle cx='78.5' cy='54' r='2.8' fill='%23F5F5F4'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header" id="top">
+    <div class="container nav-wrap">
+      <a class="brand" href="#top" aria-label="KURO home">
+        <svg class="brand-mark" viewBox="0 0 108 108" aria-hidden="true">
+          <path d="M82.5,63.3 A30,30 0 1 1 82.5,44.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="7" />
+          <path d="M45,37 L45,71 M48,54 L64,38 M48,54 L64,70" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="6.5" />
+          <circle cx="78.5" cy="54" r="2.8" fill="currentColor" />
+        </svg>
+        <span class="brand-name">KURO</span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation">
+        <span></span><span></span><span></span>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#download">Download</a>
+        <a href="#updates">Updates</a>
+        <a href="#github">GitHub</a>
+        <a href="#contact">Contact</a>
+        <a class="btn btn-small btn-primary" data-apk-link href="https://github.com/KozyPy/kuro-android/releases/latest/download/app-release.apk">Download APK</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ============================================================ HERO -->
+    <section class="hero">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="hero-grid-bg" aria-hidden="true"></div>
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="pulse-dot"></span> Android app · <span data-latest-version>v1.1.0</span></p>
+          <h1>Anime,<br /><span class="gradient-text">unfiltered.</span></h1>
+          <p class="lead">
+            KURO is a fast, dark, native Android player for streaming anime — with SUB &amp; DUB audio,
+            multi-server playback, offline downloads with audio and subtitles, and one-tap in-app updates
+            that keep your watchlist, downloads and progress.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" data-apk-link href="https://github.com/KozyPy/kuro-android/releases/latest/download/app-release.apk">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              Download APK
+            </a>
+            <a class="btn btn-ghost btn-lg" href="https://github.com/KozyPy/kuro-android" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .8A11.2 11.2 0 0 0 8.46 22.6c.56.1.77-.24.77-.54v-2.1c-3.12.68-3.78-1.32-3.78-1.32-.5-1.3-1.24-1.64-1.24-1.64-1.02-.7.08-.68.08-.68 1.12.08 1.72 1.16 1.72 1.16 1 1.7 2.62 1.22 3.26.93.1-.72.4-1.22.7-1.5-2.5-.28-5.12-1.24-5.12-5.54 0-1.22.44-2.22 1.16-3-.12-.28-.5-1.42.1-2.96 0 0 .94-.3 3.08 1.16a10.7 10.7 0 0 1 5.62 0c2.14-1.46 3.08-1.16 3.08-1.16.6 1.54.22 2.68.1 2.96.72.78 1.16 1.78 1.16 3 0 4.3-2.62 5.26-5.12 5.54.4.36.76 1.04.76 2.1v3.1c0 .3.2.64.78.54A11.2 11.2 0 0 0 12 .8Z" fill="currentColor" /></svg>
+              View on GitHub
+            </a>
+          </div>
+          <ul class="hero-meta" aria-label="App facts">
+            <li><strong>Android 7.0+</strong></li>
+            <li data-latest-size>Release APK</li>
+            <li>Free &amp; open source</li>
+            <li>No account needed</li>
+          </ul>
+        </div>
+
+        <div class="hero-visual" aria-hidden="true">
+          <div class="phone">
+            <div class="phone-notch"></div>
+            <div class="phone-screen">
+              <div class="mock-topbar">
+                <span class="mock-pill">EP 1 / 25</span>
+                <span class="mock-pill mock-pill-dim">HINDI DUB</span>
+              </div>
+              <div class="mock-art">
+                <div class="mock-art-ring"></div>
+                <svg class="mock-logo" viewBox="0 0 108 108">
+                  <path d="M82.5,63.3 A30,30 0 1 1 82.5,44.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="7" />
+                  <path d="M45,37 L45,71 M48,54 L64,38 M48,54 L64,70" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="6.5" />
+                  <circle cx="78.5" cy="54" r="2.8" fill="currentColor" />
+                </svg>
+                <div class="mock-subtitle">Humanity was suddenly reminded that day…</div>
+              </div>
+              <div class="mock-center">
+                <div class="mock-play">
+                  <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" /></svg>
+                </div>
+              </div>
+              <div class="mock-controls">
+                <div class="mock-progress"><span></span></div>
+                <div class="mock-row">
+                  <span class="mock-time">12:48</span>
+                  <span class="mock-time">24:10</span>
+                </div>
+                <div class="mock-chips">
+                  <span class="mock-chip active">SUB</span>
+                  <span class="mock-chip">HINDI DUB</span>
+                  <span class="mock-chip">1080p</span>
+                  <span class="mock-chip">CC</span>
+                </div>
+                <div class="mock-download">
+                  <span class="mock-dl-icon">
+                    <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </span>
+                  <div>
+                    <strong>Downloaded · EP 1</strong>
+                    <small>video + audio + subtitles saved offline</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="float-chip chip-a"><span class="chip-dot"></span> OFFLINE · VIDEO + AUDIO + SUBS</div>
+          <div class="float-chip chip-b"><span class="chip-dot"></span> In-app update · keeps your data</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ FEATURES -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="eyebrow">Everything in one player</p>
+          <h2>Built for how you <span class="gradient-text">actually watch</span> anime.</h2>
+          <p class="section-lead">
+            No clutter, no account walls. Just a fast native player, every source it can find, and downloads
+            that work when the Wi-Fi doesn't.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card reveal">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M10 9.2v5.6l5-2.8-5-2.8Z" fill="currentColor" /></svg>
+            </div>
+            <h3>Native HLS &amp; MP4 playback</h3>
+            <p>Powered by Media3 / ExoPlayer for smooth adaptive streaming, instant seeking and hardware-accelerated video up to 1080p.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4m16-4v4M8 7v10m8-10v10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="M12 5.5v13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </div>
+            <h3>SUB, DUB &amp; multiple servers</h3>
+            <p>Switch between original Japanese audio with subtitles and every available dub language. Pick a server and KURO falls back automatically if one fails.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0 4-4m-4 4-4-4M5 18h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".35" /></svg>
+            </div>
+            <h3>Downloads that actually play offline</h3>
+            <p>Pick any source right from the player. MP4 sources save one file to your Gallery under <code>Movies/Kuro</code>. HLS sources save the video, the separate audio track and every subtitle track inside KURO.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M7 14h4M13 14h4M7 10h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </div>
+            <h3>Subtitles that follow you offline</h3>
+            <p>WebVTT, SRT and ASS/SSA tracks are saved with your download (ASS is converted to SRT). Toggle captions with one tap while watching offline.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14l11-7-11-7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M5 5v14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </div>
+            <h3>Gesture-first player</h3>
+            <p>Double-tap to seek, swipe for brightness and volume, change speed from 0.5× to 2×, skip intros and outros, and let auto-play start the next episode.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M4 12h4M12 12h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="8" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="10" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.8" /></svg>
+            </div>
+            <h3>Quality you control</h3>
+            <p>Let KURO pick automatically or cap the resolution at 1080p, 720p, 480p or 360p to save data and battery on slower connections.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9.5 9.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </div>
+            <h3>Library, watchlist &amp; continue watching</h3>
+            <p>Bookmark anime, pick up exactly where you left off, and manage your download queue with live progress, pause, retry and delete. Recent searches are saved too.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /><path d="M12 8v4l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </div>
+            <h3>In-app updates that keep your data</h3>
+            <p>KURO checks GitHub Releases, downloads the official release APK and installs it in place. Your watchlist, downloads, progress and settings stay untouched.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ DOWNLOAD -->
+    <section class="section section-alt" id="download">
+      <div class="container">
+        <div class="download-grid">
+          <div class="download-main reveal">
+            <p class="eyebrow">Get KURO</p>
+            <h2>Download the <span class="gradient-text">latest APK</span>.</h2>
+            <p class="section-lead">
+              Direct from GitHub Releases, built by GitHub Actions and signed with the KURO release key.
+              Install it once — every update after that happens inside the app.
+            </p>
+
+            <div class="download-card">
+              <div class="download-card-head">
+                <div class="download-app">
+                  <span class="app-icon" aria-hidden="true">
+                    <svg viewBox="0 0 108 108">
+                      <path d="M82.5,63.3 A30,30 0 1 1 82.5,44.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="7" />
+                      <path d="M45,37 L45,71 M48,54 L64,38 M48,54 L64,70" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="6.5" />
+                      <circle cx="78.5" cy="54" r="2.8" fill="currentColor" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h3>KURO for Android</h3>
+                    <p>Release build · <span data-latest-version>v1.1.0</span> <span data-latest-date></span></p>
+                  </div>
+                </div>
+                <span class="badge">Android 7.0+</span>
+              </div>
+
+              <dl class="download-facts">
+                <div>
+                  <dt>Version</dt>
+                  <dd data-latest-version>v1.1.0</dd>
+                </div>
+                <div>
+                  <dt>File size</dt>
+                  <dd data-latest-size>Loading…</dd>
+                </div>
+                <div>
+                  <dt>Package</dt>
+                  <dd><code>com.kozy.kuro</code></dd>
+                </div>
+                <div>
+                  <dt>License</dt>
+                  <dd>MIT</dd>
+                </div>
+              </dl>
+
+              <div class="download-actions">
+                <a class="btn btn-primary btn-lg btn-block-mobile" data-apk-link href="https://github.com/KozyPy/kuro-android/releases/latest/download/app-release.apk">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  Download latest APK
+                </a>
+                <a class="btn btn-ghost" href="https://github.com/KozyPy/kuro-android/releases" target="_blank" rel="noopener">All releases</a>
+              </div>
+              <p class="download-note" data-latest-note>Fetching latest release info from GitHub…</p>
+            </div>
+
+            <ol class="steps">
+              <li>
+                <span class="step-num">01</span>
+                <div>
+                  <h4>Download the APK</h4>
+                  <p>Tap the button above on your Android phone. If your browser warns about APK downloads, choose <em>Download anyway</em> — the file comes straight from GitHub Releases.</p>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">02</span>
+                <div>
+                  <h4>Allow installs from this source</h4>
+                  <p>Open the downloaded file. If Android blocks it, tap <em>Settings</em> and enable <em>Allow from this source</em> for your browser or file manager, then tap <em>Install</em>.</p>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">03</span>
+                <div>
+                  <h4>Open KURO and start watching</h4>
+                  <p>No login, no setup. Pick an anime, choose SUB or a DUB, and tap download in the player to save episodes for offline viewing.</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <aside class="side-stack reveal" id="updates">
+            <div class="callout callout-accent">
+              <div class="callout-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </div>
+              <h3>Updates install in place</h3>
+              <p>
+                Open <strong>Library</strong> and tap <strong>Update</strong> (or just launch the app — it checks silently every few hours).
+                KURO downloads the new release APK, checks that it is the real KURO app signed with the same key,
+                and hands it to Android's installer.
+              </p>
+              <ul class="check-list">
+                <li>Watchlist &amp; saved anime</li>
+                <li>Downloaded episodes and subtitles</li>
+                <li>Watch progress &amp; resume positions</li>
+                <li>Audio, subtitle, speed &amp; quality settings</li>
+              </ul>
+            </div>
+
+            <div class="callout">
+              <div class="callout-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6.5v5.2c0 4.6 3.2 8.1 8 9.3 4.8-1.2 8-4.7 8-9.3V6.5L12 3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="m8.8 12 2.2 2.2 4.2-4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </div>
+              <h3>Already on an older build?</h3>
+              <p>
+                Release APKs share the same signing key, so updating from any official KURO release keeps your data.
+                Debug builds signed with a different key can't install over a release build — install the official APK once from this page,
+                and every update after that is one tap.
+              </p>
+            </div>
+
+            <div class="callout">
+              <div class="callout-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4m8-8 4 4-4 4M13.5 5l-3 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </div>
+              <h3>Prefer to build it yourself?</h3>
+              <p>KURO is open source. Clone the repo and build with Gradle and JDK 17:</p>
+              <div class="code-block">
+                <code>git clone https://github.com/KozyPy/kuro-android.git</code>
+                <button class="copy-btn" type="button" data-copy="git clone https://github.com/KozyPy/kuro-android.git">Copy</button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ GITHUB -->
+    <section class="section" id="github">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="eyebrow">Open source</p>
+          <h2>Built in the open on <span class="gradient-text">GitHub</span>.</h2>
+          <p class="section-lead">
+            Source code, releases, issue tracker and CI builds all live in one public repository.
+          </p>
+        </div>
+
+        <div class="github-card reveal">
+          <div class="github-card-head">
+            <span class="github-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 .8A11.2 11.2 0 0 0 8.46 22.6c.56.1.77-.24.77-.54v-2.1c-3.12.68-3.78-1.32-3.78-1.32-.5-1.3-1.24-1.64-1.24-1.64-1.02-.7.08-.68.08-.68 1.12.08 1.72 1.16 1.72 1.16 1 1.7 2.62 1.22 3.26.93.1-.72.4-1.22.7-1.5-2.5-.28-5.12-1.24-5.12-5.54 0-1.22.44-2.22 1.16-3-.12-.28-.5-1.42.1-2.96 0 0 .94-.3 3.08 1.16a10.7 10.7 0 0 1 5.62 0c2.14-1.46 3.08-1.16 3.08-1.16.6 1.54.22 2.68.1 2.96.72.78 1.16 1.78 1.16 3 0 4.3-2.62 5.26-5.12 5.54.4.36.76 1.04.76 2.1v3.1c0 .3.2.64.78.54A11.2 11.2 0 0 0 12 .8Z" fill="currentColor" /></svg>
+            </span>
+            <div>
+              <h3>KozyPy / kuro-android</h3>
+              <p>Native Android anime streaming app written in Kotlin.</p>
+            </div>
+          </div>
+
+          <div class="github-links">
+            <a class="repo-link" href="https://github.com/KozyPy/kuro-android" target="_blank" rel="noopener">
+              <strong>Repository</strong>
+              <span>Source code &amp; docs</span>
+            </a>
+            <a class="repo-link" href="https://github.com/KozyPy/kuro-android/releases" target="_blank" rel="noopener">
+              <strong>Releases</strong>
+              <span>APK downloads &amp; changelogs</span>
+            </a>
+            <a class="repo-link" href="https://github.com/KozyPy/kuro-android/issues" target="_blank" rel="noopener">
+              <strong>Issues</strong>
+              <span>Bugs &amp; feature requests</span>
+            </a>
+            <a class="repo-link" href="https://github.com/KozyPy/kuro-android/blob/main/LICENSE" target="_blank" rel="noopener">
+              <strong>License</strong>
+              <span>MIT · free to use &amp; modify</span>
+            </a>
+          </div>
+
+          <div class="tech-row" aria-label="Built with">
+            <span>Kotlin</span>
+            <span>Android SDK</span>
+            <span>Media3 / ExoPlayer</span>
+            <span>Material Components</span>
+            <span>OkHttp</span>
+            <span>Gson</span>
+            <span>GitHub Actions</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ CONTACT -->
+    <section class="section section-alt" id="contact">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="eyebrow">Contact</p>
+          <h2>Say <span class="gradient-text">hello</span>.</h2>
+          <p class="section-lead">
+            Found a bug, want a feature, or need to reach the developer? GitHub is the fastest way to get a reply.
+          </p>
+        </div>
+
+        <div class="contact-grid">
+          <a class="contact-card reveal" href="https://github.com/KozyPy/kuro-android/issues/new?title=Bug%3A%20" target="_blank" rel="noopener">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5m0 3.2v.1M10.3 3.7 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </div>
+            <h3>Report a bug or request a feature</h3>
+            <p>Open an issue on GitHub with what happened and which device you're using. Logs and steps to reproduce help a lot.</p>
+            <span class="contact-link">Open an issue <span aria-hidden="true">→</span></span>
+          </a>
+
+          <a class="contact-card reveal" href="https://github.com/KozyPy" target="_blank" rel="noopener">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M4.5 20c.8-3.4 3.8-5.4 7.5-5.4s6.7 2 7.5 5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </div>
+            <h3>Reach the developer on GitHub</h3>
+            <p>Questions, feedback, or anything that doesn't fit an issue? Find KozyPy on GitHub and get in touch there.</p>
+            <span class="contact-link">Visit github.com/KozyPy <span aria-hidden="true">→</span></span>
+          </a>
+
+          <a class="contact-card reveal" href="https://github.com/KozyPy/kuro-android/issues/new?title=Feature%20request%3A%20" target="_blank" rel="noopener">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10.2H9.2L5 19v-3.3H4V5.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M8 9.5h8M8 12.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </div>
+            <h3>Share an idea</h3>
+            <p>Have a feature in mind or general feedback about KURO? Start a feature request and describe how you'd use it.</p>
+            <span class="contact-link">Suggest a feature <span aria-hidden="true">→</span></span>
+          </a>
+        </div>
+        <!-- Want to show an email address here too? Add a mailto: contact card above. -->
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top" aria-label="KURO home">
+          <svg class="brand-mark" viewBox="0 0 108 108" aria-hidden="true">
+            <path d="M82.5,63.3 A30,30 0 1 1 82.5,44.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="7" />
+            <path d="M45,37 L45,71 M48,54 L64,38 M48,54 L64,70" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="6.5" />
+            <circle cx="78.5" cy="54" r="2.8" fill="currentColor" />
+          </svg>
+          <span class="brand-name">KURO</span>
+        </a>
+        <p class="tagline">ANIME, UNFILTERED</p>
+        <p class="footer-note">
+          KURO is a player and does not host, store or distribute any anime. Streams and subtitles are provided by
+          publicly available third-party sources.
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>Explore</h4>
+        <a href="#features">Features</a>
+        <a href="#download">Download APK</a>
+        <a href="#updates">In-app updates</a>
+        <a href="#contact">Contact</a>
+      </div>
+      <div class="footer-col">
+        <h4>Project</h4>
+        <a href="https://github.com/KozyPy/kuro-android" target="_blank" rel="noopener">GitHub repository</a>
+        <a href="https://github.com/KozyPy/kuro-android/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/KozyPy/kuro-android/issues" target="_blank" rel="noopener">Issue tracker</a>
+        <a href="https://github.com/KozyPy/kuro-android/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>© <span data-year>2026</span> KozyPy · KURO</span>
+      <span>Made with Kotlin &amp; Media3</span>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

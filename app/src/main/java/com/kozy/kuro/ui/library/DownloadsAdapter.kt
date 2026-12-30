@@ -69,7 +69,11 @@ class DownloadsAdapter(
             DownloadManager.STATUS_COMPLETED -> when {
                 task.galleryUri != null -> "Completed · exported to gallery"
                 task.kind == "mp4" -> "Completed · MP4 saved inside Kuro"
-                else -> "Completed · HLS saved for offline playback"
+                else -> {
+                    val subs = task.localSubtitles?.size ?: 0
+                    "Completed · offline video + audio" +
+                        if (subs > 0) " + $subs subtitle" + (if (subs == 1) "" else "s") else ""
+                }
             }
             DownloadManager.STATUS_FAILED -> "Failed · ${task.error ?: "unknown error"}"
             else -> task.status

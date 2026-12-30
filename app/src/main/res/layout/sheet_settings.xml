@@ -157,6 +157,7 @@
         app:singleSelection="true" />
 
     <TextView
+        android:id="@+id/settings_version"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="20dp"
@@ -164,7 +165,7 @@
         android:letterSpacing="0.08"
         android:paddingStart="20dp"
         android:paddingEnd="20dp"
-        android:text="KURO 1.0.0 · STREAMS FROM PUBLIC SOURCES"
+        android:text="KURO · STREAMS FROM PUBLIC SOURCES"
         android:textColor="@color/text_tertiary"
         android:textSize="9sp" />
 </LinearLayout>

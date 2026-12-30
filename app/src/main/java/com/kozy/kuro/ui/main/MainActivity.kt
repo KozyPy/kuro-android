@@ -15,6 +15,7 @@ import com.kozy.kuro.ui.browse.BrowseFragment
 import com.kozy.kuro.ui.home.HomeFragment
 import com.kozy.kuro.ui.library.LibraryFragment
 import com.kozy.kuro.ui.search.SearchFragment
+import com.kozy.kuro.ui.update.UpdatePrompt
 
 /** Single-activity shell with a floating bottom navigation bar. */
 class MainActivity : AppCompatActivity(), BrowseNavigator {
@@ -59,6 +60,9 @@ class MainActivity : AppCompatActivity(), BrowseNavigator {
                 }
             }
         })
+
+        // Silent, throttled check for a newer release; shows the update dialog when available.
+        UpdatePrompt.checkAutomatically(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

@@ -7,12 +7,16 @@ android {
     namespace 'com.kozy.kuro'
     compileSdk 34
 
+    // Optional overrides injected by CI for tag builds (see .github/workflows/android.yml).
+    def envVersionName = System.getenv("KURO_VERSION_NAME")?.trim()
+    def envVersionCode = System.getenv("KURO_VERSION_CODE")?.trim()?.toInteger()
+
     defaultConfig {
         applicationId "com.kozy.kuro"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0.0"
+        versionCode envVersionCode ?: 2
+        versionName envVersionName ?: "1.1.0"
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

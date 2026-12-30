@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -19,9 +20,11 @@ import com.kozy.kuro.data.DownloadManager
 import com.kozy.kuro.data.DownloadRequest
 import com.kozy.kuro.data.DownloadTask
 import com.kozy.kuro.data.KuroPrefs
+import com.kozy.kuro.data.Updater
 import com.kozy.kuro.ui.detail.DetailActivity
 import com.kozy.kuro.ui.main.BrowseNavigator
 import com.kozy.kuro.ui.player.PlayerActivity
+import com.kozy.kuro.ui.update.UpdatePrompt
 import com.kozy.kuro.util.gridSpacing
 import kotlinx.coroutines.launch
 import java.io.File
@@ -65,6 +68,11 @@ class LibraryFragment : Fragment(R.layout.fragment_library) {
         tabDownloads.setOnClickListener { switchTab(false) }
         view.findViewById<View>(R.id.lib_explore_btn).setOnClickListener {
             (activity as? BrowseNavigator)?.openBrowse("trending", emptyList())
+        }
+        view.findViewById<TextView>(R.id.lib_update_label).text =
+            "v${Updater.installedVersionName(requireContext())} · Update"
+        view.findViewById<View>(R.id.lib_check_update).setOnClickListener {
+            (activity as? AppCompatActivity)?.let { UpdatePrompt.checkManually(it) }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -159,6 +167,7 @@ class LibraryFragment : Fragment(R.layout.fragment_library) {
                         kind = task.kind,
                         direct = direct,
                         referer = task.referer,
+                        subtitles = task.subtitles.orEmpty(),
                     ),
                 )
             }
@@ -181,6 +190,7 @@ class LibraryFragment : Fragment(R.layout.fragment_library) {
             audioKey = task.audioKey,
             totalEpisodes = 1,
             localFile = path,
+            subtitles = task.localSubtitles.orEmpty(),
         )
     }
 

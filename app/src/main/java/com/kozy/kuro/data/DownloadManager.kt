@@ -29,9 +29,17 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URI
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.min
+
+/** A subtitle file saved next to an offline download. */
+data class LocalSubtitle(
+    val label: String = "",
+    val lang: String = "en",
+    val path: String = "",
+) : java.io.Serializable
 
 /** A request to download one episode for offline playback (and gallery export when MP4). */
 data class DownloadRequest(
@@ -47,6 +55,7 @@ data class DownloadRequest(
     val kind: String = "mp4",
     val direct: String? = null,
     val referer: String? = null,
+    val subtitles: List<SubtitleTrack> = emptyList(),
 )
 
 /** Persisted download record. */
@@ -71,6 +80,9 @@ data class DownloadTask(
     val error: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val completedAt: Long? = null,
+    // Nullable so records persisted by older versions (missing these keys) stay readable.
+    val subtitles: List<SubtitleTrack>? = null,
+    val localSubtitles: List<LocalSubtitle>? = null,
 )
 
 /**
@@ -163,6 +175,8 @@ object DownloadManager {
                 direct = request.direct,
                 status = STATUS_QUEUED,
                 progress = 0,
+                subtitles = request.subtitles,
+                localSubtitles = emptyList(),
             )
         )
         val job = scope.launch { runDownload(request) }
@@ -239,11 +253,24 @@ object DownloadManager {
         val ctx = appContext ?: return
         val dir = taskDir(ctx, request.id)
         var lastProgressAt = 0L
+        var lastProgressPct = -1
+        fun reportProgress(pct: Int) {
+            val clamped = pct.coerceIn(1, 99)
+            if (clamped == lastProgressPct) return
+            lastProgressPct = clamped
+            updateTask(request.id) { it.copy(progress = clamped) }
+        }
         try {
-            if (dir.exists()) dir.listFiles()?.forEach { it.delete() }
+            if (dir.exists()) dir.listFiles()?.forEach { it.deleteRecursively() }
             dir.mkdirs()
             updateTask(request.id) {
-                it.copy(status = STATUS_DOWNLOADING, progress = 0, error = null, file = null)
+                it.copy(
+                    status = STATUS_DOWNLOADING,
+                    progress = 0,
+                    error = null,
+                    file = null,
+                    localSubtitles = emptyList(),
+                )
             }
             val headers = buildMap {
                 if (!request.referer.isNullOrBlank()) put("Referer", request.referer!!)
@@ -289,8 +316,7 @@ object DownloadManager {
                                     val now = System.currentTimeMillis()
                                     if (now - lastProgressAt > 250) {
                                         lastProgressAt = now
-                                        val pct = ((written * 100) / total).toInt().coerceIn(1, 99)
-                                        updateTask(request.id) { it.copy(progress = pct) }
+                                        reportProgress(((written * 100) / total).toInt())
                                     }
                                 }
                             }
@@ -310,6 +336,7 @@ object DownloadManager {
                     galleryUri = null
                 }
 
+                val localSubs = downloadSubtitles(dir, request.subtitles, headers)
                 updateTask(request.id) {
                     it.copy(
                         status = STATUS_COMPLETED,
@@ -318,6 +345,7 @@ object DownloadManager {
                         galleryUri = galleryUri,
                         galleryName = if (galleryUri != null) displayName else null,
                         completedAt = System.currentTimeMillis(),
+                        localSubtitles = localSubs,
                     )
                 }
                 return
@@ -329,93 +357,52 @@ object DownloadManager {
                 throw IOException("Server did not return a valid HLS playlist")
             }
 
-            var mediaUrl = firstUrl
-            var mediaPlaylist = text
             if (text.contains("#EXT-X-STREAM-INF")) {
                 val variant = selectBestVariant(text, firstUrl)
                     ?: throw IOException("No playable variant in master playlist")
                 val resp = fetchWithRetry(variant.url, headers)
-                mediaUrl = resp.request.url.toString()
-                mediaPlaylist = resp.use { it.body?.string().orEmpty() }
-                if (mediaPlaylist.isBlank()) throw IOException("Empty variant playlist")
-            }
+                val variantUrl = resp.request.url.toString()
+                val variantPlaylist = resp.use { it.body?.string().orEmpty() }
+                if (variantPlaylist.isBlank()) throw IOException("Empty variant playlist")
+                val audio = pickAudioRendition(text, firstUrl, variant.audioGroup)
+                if (audio != null) {
+                    val audioResp = fetchWithRetry(audio.uri, headers)
+                    val audioUrl = audioResp.request.url.toString()
+                    val audioPlaylist = audioResp.use { it.body?.string().orEmpty() }
+                    if (audioPlaylist.isBlank()) throw IOException("Empty audio playlist")
 
-            val lines = mediaPlaylist.lines()
-            val segmentCount = lines.count {
-                val l = it.trim()
-                l.isNotEmpty() && !l.startsWith("#")
-            }
-            if (segmentCount == 0) throw IOException("Playlist has no segments")
-
-            var doneSegments = 0
-            var keyIndex = 0
-            var mapIndex = 0
-            var segIndex = 0
-            val outLines = ArrayList<String>(lines.size)
-            for (raw in lines) {
-                val line = raw.trim()
-                when {
-                    line.isEmpty() -> outLines.add("")
-                    line.startsWith("#EXT-X-KEY:") || line.startsWith("#EXT-X-SESSION-KEY:") -> {
-                        val attrs = parseAttributes(line.substringAfter(':'))
-                        if (attrs["METHOD"] == "AES-128" && !attrs["URI"].isNullOrBlank()) {
-                            val idx = keyIndex++
-                            val keyName = "key_$idx.key"
-                            val keyUrl = resolveUrl(mediaUrl, attrs["URI"]!!)
-                            val keyResp = fetchWithRetry(keyUrl, headers)
-                            keyResp.use { k ->
-                                File(dir, keyName).writeBytes(k.body?.bytes() ?: ByteArray(0))
-                            }
-                            outLines.add(replaceUriAttribute(line, keyName))
-                        } else {
-                            outLines.add(line)
-                        }
+                    // HLS master playlists often keep audio in a separate EXT-X-MEDIA
+                    // rendition (video-only variant segments). Save both playlists and
+                    // write a local master playlist so offline playback keeps the audio.
+                    downloadMediaPlaylist(variantPlaylist, variantUrl, File(dir, "video"), headers) { pct ->
+                        reportProgress((pct * 0.85).toInt())
                     }
-                    line.startsWith("#EXT-X-MAP:") -> {
-                        val attrs = parseAttributes(line.substringAfter(':'))
-                        val uri = attrs["URI"]
-                        if (!uri.isNullOrBlank()) {
-                            val idx = mapIndex++
-                            val mapName = "init_$idx.mp4"
-                            val mapUrl = resolveUrl(mediaUrl, uri)
-                            val mapResp = fetchWithRetry(mapUrl, headers)
-                            mapResp.use { m ->
-                                File(dir, mapName).writeBytes(m.body?.bytes() ?: ByteArray(0))
-                            }
-                            outLines.add(replaceUriAttribute(line, mapName))
-                        } else {
-                            outLines.add(line)
-                        }
+                    downloadMediaPlaylist(audioPlaylist, audioUrl, File(dir, "audio"), headers) { pct ->
+                        reportProgress((85 + pct * 0.15).toInt())
                     }
-                    line.startsWith("#") -> outLines.add(line)
-                    else -> {
-                        val segUrl = resolveUrl(mediaUrl, line)
-                        val idx = segIndex++
-                        val segName = "seg_" + String.format("%05d", idx) + "." + segmentExtension(segUrl)
-                        val segResp = fetchWithRetry(segUrl, headers)
-                        segResp.use { s ->
-                            val stream = s.body?.byteStream() ?: throw IOException("Empty segment")
-                            stream.use { input ->
-                                FileOutputStream(File(dir, segName)).use { output ->
-                                    input.copyTo(output, 64 * 1024)
-                                }
-                            }
-                        }
-                        outLines.add(segName)
-                        doneSegments++
-                        val progress = ((doneSegments * 100) / segmentCount).coerceIn(1, 99)
-                        updateTask(request.id) { it.copy(progress = progress) }
+                    File(dir, "index.m3u8").writeText(
+                        localMasterPlaylist(text, firstUrl, variant.url, audio),
+                    )
+                } else {
+                    downloadMediaPlaylist(variantPlaylist, variantUrl, dir, headers) { pct ->
+                        reportProgress(pct)
                     }
+                }
+            } else {
+                downloadMediaPlaylist(text, firstUrl, dir, headers) { pct ->
+                    reportProgress(pct)
                 }
             }
 
             val outPlaylist = File(dir, "index.m3u8")
-            outPlaylist.writeText(outLines.joinToString("\n"))
+            if (!outPlaylist.exists()) throw IOException("Failed to write offline playlist")
+            val localSubs = downloadSubtitles(dir, request.subtitles, headers)
             updateTask(request.id) {
                 it.copy(
                     status = STATUS_COMPLETED,
                     progress = 100,
                     file = outPlaylist.absolutePath,
+                    localSubtitles = localSubs,
                     completedAt = System.currentTimeMillis(),
                 )
             }
@@ -442,6 +429,152 @@ object DownloadManager {
         } finally {
             jobs.remove(request.id)
         }
+    }
+
+    /**
+     * Downloads one HLS media playlist (segments, AES-128 keys, fMP4 init maps)
+     * into [outDir] and writes a rewritten `index.m3u8` that only references
+     * local files. Progress is reported as 1..100 for this playlist.
+     */
+    private suspend fun downloadMediaPlaylist(
+        playlist: String,
+        mediaUrl: String,
+        outDir: File,
+        headers: Map<String, String>,
+        onProgress: (Int) -> Unit,
+    ) {
+        val lines = playlist.lines()
+        val segmentCount = lines.count {
+            val l = it.trim()
+            l.isNotEmpty() && !l.startsWith("#")
+        }
+        if (segmentCount == 0) throw IOException("Playlist has no segments")
+        if (!outDir.exists()) outDir.mkdirs()
+
+        var doneSegments = 0
+        var keyIndex = 0
+        var mapIndex = 0
+        var segIndex = 0
+        val outLines = ArrayList<String>(lines.size)
+        for (raw in lines) {
+            val line = raw.trim()
+            when {
+                line.isEmpty() -> outLines.add("")
+                line.startsWith("#EXT-X-KEY:") || line.startsWith("#EXT-X-SESSION-KEY:") -> {
+                    val attrs = parseAttributes(line.substringAfter(':'))
+                    if (attrs["METHOD"] == "AES-128" && !attrs["URI"].isNullOrBlank()) {
+                        val idx = keyIndex++
+                        val keyName = "key_$idx.key"
+                        val keyUrl = resolveUrl(mediaUrl, attrs["URI"]!!)
+                        val keyResp = fetchWithRetry(keyUrl, headers)
+                        keyResp.use { k ->
+                            File(outDir, keyName).writeBytes(k.body?.bytes() ?: ByteArray(0))
+                        }
+                        outLines.add(replaceUriAttribute(line, keyName))
+                    } else {
+                        outLines.add(line)
+                    }
+                }
+                line.startsWith("#EXT-X-MAP:") -> {
+                    val attrs = parseAttributes(line.substringAfter(':'))
+                    val uri = attrs["URI"]
+                    if (!uri.isNullOrBlank()) {
+                        val idx = mapIndex++
+                        val mapName = "init_$idx.mp4"
+                        val mapUrl = resolveUrl(mediaUrl, uri)
+                        val mapResp = fetchWithRetry(mapUrl, headers)
+                        mapResp.use { m ->
+                            File(outDir, mapName).writeBytes(m.body?.bytes() ?: ByteArray(0))
+                        }
+                        outLines.add(replaceUriAttribute(line, mapName))
+                    } else {
+                        outLines.add(line)
+                    }
+                }
+                line.startsWith("#") -> outLines.add(line)
+                else -> {
+                    val segUrl = resolveUrl(mediaUrl, line)
+                    val idx = segIndex++
+                    val segName = "seg_" + String.format(Locale.US, "%05d", idx) + "." + segmentExtension(segUrl)
+                    val segResp = fetchWithRetry(segUrl, headers)
+                    segResp.use { s ->
+                        val stream = s.body?.byteStream() ?: throw IOException("Empty segment")
+                        stream.use { input ->
+                            FileOutputStream(File(outDir, segName)).use { output ->
+                                input.copyTo(output, 64 * 1024)
+                            }
+                        }
+                    }
+                    outLines.add(segName)
+                    doneSegments++
+                    onProgress(((doneSegments * 100) / segmentCount).coerceIn(1, 100))
+                }
+            }
+        }
+        File(outDir, "index.m3u8").writeText(outLines.joinToString("\n"))
+    }
+
+    /**
+     * Saves every subtitle track that ExoPlayer can play offline. WebVTT and
+     * SubRip are stored as-is; ASS/SSA scripts are converted to SRT. Tracks
+     * that fail to download or use an unsupported format are skipped.
+     */
+    private suspend fun downloadSubtitles(
+        dir: File,
+        tracks: List<SubtitleTrack>,
+        headers: Map<String, String>,
+    ): List<LocalSubtitle> {
+        if (tracks.isEmpty()) return emptyList()
+        val subDir = File(dir, "subtitles")
+        if (!subDir.exists()) subDir.mkdirs()
+        val out = ArrayList<LocalSubtitle>()
+        val seenUrls = HashSet<String>()
+        var index = 0
+        for (track in tracks) {
+            val url = track.url.trim()
+            if (url.isEmpty()) continue
+            if (!seenUrls.add(url)) continue
+            // Some providers list sprite/thumbnail VTT files as subtitles; skip them.
+            if (url.contains("thumbnail", ignoreCase = true)) continue
+            if (track.label.trim().equals("unknown", ignoreCase = true)) continue
+            try {
+                val resp = fetchWithRetry(url, headers)
+                val bytes = resp.use { it.body?.bytes() ?: ByteArray(0) }
+                if (bytes.isEmpty() || bytes.size > 8 * 1024 * 1024) continue
+                val text = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
+                val trimmed = text.trimStart()
+                val ext: String
+                val content: String
+                when {
+                    trimmed.startsWith("WEBVTT", ignoreCase = true) -> {
+                        ext = "vtt"
+                        content = text
+                    }
+                    SubtitleConverter.looksLikeAss(trimmed) -> {
+                        val srt = SubtitleConverter.assToSrt(text) ?: continue
+                        ext = "srt"
+                        content = srt
+                    }
+                    trimmed.contains("-->") -> {
+                        ext = "srt"
+                        content = text
+                    }
+                    else -> continue
+                }
+                val label = track.label.ifBlank { track.lang.ifBlank { "Subtitles ${index + 1}" } }
+                val safe = safeFileName(label).replace(' ', '_').ifBlank { "track" }.take(28)
+                val file = File(subDir, "sub_${index}_$safe.$ext")
+                file.writeText(content)
+                val lang = SubtitleConverter.languageCode(track.lang)
+                out.add(LocalSubtitle(label = label, lang = lang, path = file.absolutePath))
+                index++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Skip broken subtitle tracks; the media download should still succeed.
+            }
+        }
+        return out
     }
 
     private fun safeFileName(raw: String): String =
@@ -551,7 +684,20 @@ object DownloadManager {
 
     // ------------------------------------------------------- playlist utils
 
-    data class HlsVariant(val url: String, val bandwidth: Long, val height: Int)
+    data class HlsVariant(
+        val url: String,
+        val bandwidth: Long,
+        val height: Int,
+        val audioGroup: String = "",
+    )
+
+    /** A separate audio rendition declared with `#EXT-X-MEDIA:TYPE=AUDIO`. */
+    data class HlsAudioRendition(
+        val groupId: String,
+        val uri: String,
+        val default: Boolean,
+        val rawLine: String,
+    )
 
     internal fun parseVariants(playlist: String, baseUrl: String): List<HlsVariant> {
         val out = mutableListOf<HlsVariant>()
@@ -568,7 +714,14 @@ object DownloadManager {
                     val height = attrs["RESOLUTION"]
                         ?.substringAfter('x', "")
                         ?.toIntOrNull() ?: 0
-                    out.add(HlsVariant(resolveUrl(baseUrl, line), bandwidth, height))
+                    out.add(
+                        HlsVariant(
+                            url = resolveUrl(baseUrl, line),
+                            bandwidth = bandwidth,
+                            height = height,
+                            audioGroup = attrs["AUDIO"].orEmpty(),
+                        )
+                    )
                     pending = null
                 }
             }
@@ -583,6 +736,70 @@ object DownloadManager {
                     .thenByDescending { it.bandwidth }
             )
             .firstOrNull()
+
+    internal fun parseAudioRenditions(playlist: String, baseUrl: String): List<HlsAudioRendition> {
+        val out = mutableListOf<HlsAudioRendition>()
+        for (raw in playlist.lines()) {
+            val line = raw.trim()
+            if (!line.startsWith("#EXT-X-MEDIA:")) continue
+            val attrs = parseAttributes(line.substringAfter(':'))
+            if (!attrs["TYPE"].equals("AUDIO", ignoreCase = true)) continue
+            val uri = attrs["URI"]?.takeIf { it.isNotBlank() } ?: continue
+            out.add(
+                HlsAudioRendition(
+                    groupId = attrs["GROUP-ID"].orEmpty(),
+                    uri = resolveUrl(baseUrl, uri),
+                    default = attrs["DEFAULT"].equals("YES", ignoreCase = true),
+                    rawLine = line,
+                )
+            )
+        }
+        return out
+    }
+
+    /** Picks the default audio rendition for [audioGroup], falling back to the first one. */
+    internal fun pickAudioRendition(
+        playlist: String,
+        baseUrl: String,
+        audioGroup: String,
+    ): HlsAudioRendition? {
+        val all = parseAudioRenditions(playlist, baseUrl)
+        if (all.isEmpty()) return null
+        val scoped = if (audioGroup.isBlank()) all else all.filter { it.groupId == audioGroup }
+        val pool = scoped.ifEmpty { all }
+        return pool.firstOrNull { it.default } ?: pool.firstOrNull()
+    }
+
+    /**
+     * Builds a local master playlist that points at the downloaded `video/` and
+     * `audio/` media playlists, keeping the original codec/audio-group metadata.
+     */
+    internal fun localMasterPlaylist(
+        originalMaster: String,
+        baseUrl: String,
+        variantUrl: String,
+        audio: HlsAudioRendition,
+    ): String {
+        var pendingInf: String? = null
+        var chosenInf: String? = null
+        for (raw in originalMaster.lines()) {
+            val line = raw.trim()
+            when {
+                line.startsWith("#EXT-X-STREAM-INF:") -> pendingInf = line
+                line.isNotEmpty() && !line.startsWith("#") && pendingInf != null -> {
+                    if (resolveUrl(baseUrl, line) == variantUrl) chosenInf = pendingInf
+                    pendingInf = null
+                }
+            }
+        }
+        return buildString {
+            appendLine("#EXTM3U")
+            appendLine("#EXT-X-VERSION:3")
+            appendLine(replaceUriAttribute(audio.rawLine, "audio/index.m3u8"))
+            appendLine(chosenInf ?: "#EXT-X-STREAM-INF:BANDWIDTH=1")
+            appendLine("video/index.m3u8")
+        }
+    }
 
     internal fun parseAttributes(input: String): Map<String, String> {
         val out = LinkedHashMap<String, String>()

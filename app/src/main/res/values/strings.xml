@@ -44,11 +44,12 @@
     <string name="speed">Speed</string>
     <string name="subtitles">Subtitles</string>
     <string name="settings">Settings</string>
+    <string name="check_updates">Check updates</string>
     <string name="download_episode">Download episode</string>
     <string name="empty_watchlist">Your watchlist is empty</string>
     <string name="empty_watchlist_hint">Tap the bookmark on any anime to keep it here.</string>
     <string name="empty_downloads">No downloads yet</string>
-    <string name="empty_downloads_hint">Download an episode from the player to watch it offline and save it to your gallery.</string>
+    <string name="empty_downloads_hint">Open any episode, tap the download icon in the player, and pick a source. MP4 saves one file to your gallery; HLS is saved offline with audio and subtitles.</string>
     <string name="search_recent">Recent searches</string>
     <string name="search_suggestions">Suggestions</string>
     <string name="search_popular">Explore by genre</string>

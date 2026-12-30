@@ -44,7 +44,8 @@
             android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:fontFamily="@font/geist_regular"
-            android:maxLines="1"
+            android:lineSpacingExtra="1dp"
+            android:maxLines="3"
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
     </LinearLayout>

@@ -43,6 +43,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
@@ -55,6 +56,7 @@ import com.kozy.kuro.data.DownloadManager
 import com.kozy.kuro.data.DownloadRequest
 import com.kozy.kuro.data.DownloadTask
 import com.kozy.kuro.data.KuroPrefs
+import com.kozy.kuro.data.LocalSubtitle
 import com.kozy.kuro.data.PrefsStore
 import com.kozy.kuro.data.ServiceLocator
 import com.kozy.kuro.data.SkipRange
@@ -140,6 +142,7 @@ class PlayerActivity : AppCompatActivity() {
     private var currentAudioKey: String = AudioMode.SUB
     private var initialPositionMs = 0L
     private var localFile: String? = null
+    private var localSubtitles: List<LocalSubtitle> = emptyList()
     private val isLocal: Boolean get() = !localFile.isNullOrBlank()
 
     private var currentStream: StreamResponse? = null
@@ -274,6 +277,7 @@ class PlayerActivity : AppCompatActivity() {
         currentAudioKey = intent.getStringExtra(EXTRA_AUDIO_KEY)?.takeIf { it.isNotBlank() } ?: AudioMode.SUB
         initialPositionMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L).coerceAtLeast(0L)
         localFile = intent.getStringExtra(EXTRA_LOCAL_FILE)?.takeIf { it.isNotBlank() }
+        localSubtitles = readLocalSubtitles(intent)
         seekOnReadyMs = initialPositionMs
         episodeNumbers = (1..totalEpisodes).toList()
 
@@ -626,7 +630,20 @@ class PlayerActivity : AppCompatActivity() {
         playerView.visibility = View.VISIBLE
         seekOnReadyMs = 0L
         seekApplied = false
-        exo.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+        lastTextSelectionKey = ""
+        val builder = MediaItem.Builder().setUri(Uri.fromFile(file))
+        val subs = localSubtitles
+            .filter { it.path.isNotBlank() && File(it.path).exists() }
+            .map { sub ->
+                val isVtt = sub.path.endsWith(".vtt", ignoreCase = true)
+                MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(File(sub.path)))
+                    .setMimeType(if (isVtt) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP)
+                    .setLanguage(sub.lang.ifBlank { "en" }.lowercase(Locale.US))
+                    .setLabel(sub.label.ifBlank { "Subtitles" })
+                    .build()
+            }
+        if (subs.isNotEmpty()) builder.setSubtitleConfigurations(subs)
+        exo.setMediaItem(builder.build())
         exo.prepare()
         exo.playWhenReady = true
     }
@@ -638,7 +655,12 @@ class PlayerActivity : AppCompatActivity() {
         btnServers.visibility = View.GONE
         btnPrev.visibility = View.GONE
         btnNext.visibility = View.GONE
-        btnCc.visibility = View.GONE
+        // Offline downloads keep their subtitles inside Kuro, so leave CC available when present.
+        btnCc.visibility = if (localSubtitles.any { it.path.isNotBlank() && File(it.path).exists() }) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
         btnQuality.visibility = View.GONE
     }
 
@@ -1110,7 +1132,18 @@ class PlayerActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------- bottom sheets
 
-    private fun buildSheet(): BottomSheetDialog = BottomSheetDialog(this, R.style.KuroBottomSheetDialog)
+    private fun buildSheet(): BottomSheetDialog {
+        val dialog = BottomSheetDialog(this, R.style.KuroBottomSheetDialog)
+        // Always open fully expanded: on short (landscape) screens a collapsed
+        // sheet hides the source rows / options below the fold.
+        dialog.setOnShowListener {
+            val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return@setOnShowListener
+            val behavior = BottomSheetBehavior.from(sheet)
+            behavior.skipCollapsed = true
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        }
+        return dialog
+    }
 
     private fun buildAudioTabs(res: StreamResponse): List<AudioTab> {
         val tabs = mutableListOf(AudioTab(AudioMode.SUB, "SUB", "SUB"))
@@ -1203,53 +1236,113 @@ class PlayerActivity : AppCompatActivity() {
             Toast.makeText(this, "You're already watching an offline download", Toast.LENGTH_SHORT).show()
             return
         }
-        val res = currentStream
-        if (res == null) {
-            Toast.makeText(this, "The stream is still loading…", Toast.LENGTH_SHORT).show()
-            return
-        }
         handler.removeCallbacks(hideControlsRunnable)
         val dialog = buildSheet()
         val content = layoutInflater.inflate(R.layout.sheet_download, null)
         dialog.setContentView(content)
-        content.findViewById<TextView>(R.id.download_subtitle).text =
-            "Episode $currentEp · ${AudioMode.label(currentAudioKey)} · pick a server. MP4 exports to Gallery under Movies/Kuro, HLS is saved inside Kuro for offline playback."
+        val res = currentStream
+        if (res != null && res.sources.any { it.url.isNotBlank() }) {
+            bindDownloadSources(res, dialog, content)
+            dialog.show()
+            return
+        }
+
+        // Stream metadata is not ready yet (or had no playable source): fetch the
+        // download options right here instead of making the user tap again later.
+        val subtitle = content.findViewById<TextView>(R.id.download_subtitle)
         val container = content.findViewById<LinearLayout>(R.id.download_sources_container)
+        subtitle.text = "Episode $currentEp · ${AudioMode.label(currentAudioKey)}"
+        val loading = TextView(this)
+        loading.text = "Fetching download options…"
+        loading.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        loading.setPadding(0, dp(16), 0, dp(8))
+        container.addView(loading)
+        dialog.show()
+        val job = lifecycleScope.launch {
+            try {
+                val fetched = repo.stream(animeId, currentEp, currentAudioKey)
+                if (dialog.isShowing) bindDownloadSources(fetched, dialog, content)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (dialog.isShowing) {
+                    container.removeAllViews()
+                    val msg = TextView(this@PlayerActivity)
+                    val reason = e.message?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""
+                    msg.text = "Couldn't load download options$reason. Check your connection and try again."
+                    msg.setTextColor(ContextCompat.getColor(this@PlayerActivity, R.color.text_secondary))
+                    msg.setPadding(0, dp(16), 0, dp(8))
+                    container.addView(msg)
+                }
+            }
+        }
+        dialog.setOnDismissListener { job.cancel() }
+    }
+
+    private fun bindDownloadSources(res: StreamResponse, dialog: BottomSheetDialog, content: View) {
+        val container = content.findViewById<LinearLayout>(R.id.download_sources_container)
+        val subtitle = content.findViewById<TextView>(R.id.download_subtitle)
+        container.removeAllViews()
         val inflater = LayoutInflater.from(this)
         val taskId = DownloadManager.taskId(animeId, currentEp, currentAudioKey)
         val existing = DownloadManager.get(taskId)
-
-        for (source in res.sources) {
-            if (source.url.isBlank()) continue
+        // Single-file MP4 sources first (muxed audio, exported to Gallery), then
+        // HLS sources (saved offline with video + audio + subtitles).
+        val sources = res.sources
+            .filter { it.url.isNotBlank() }
+            .sortedByDescending { it.kind.equals("mp4", ignoreCase = true) }
+        if (sources.isEmpty()) {
+            subtitle.text = "Episode $currentEp · ${AudioMode.label(currentAudioKey)}"
+            val tv = TextView(this)
+            tv.text = "No downloadable sources for this episode in ${AudioMode.label(currentAudioKey)}. " +
+                "Try another audio language or server from the player controls, then tap download again."
+            tv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            tv.setPadding(0, dp(16), 0, dp(8))
+            container.addView(tv)
+            return
+        }
+        val hasMp4 = sources.any { it.kind.equals("mp4", ignoreCase = true) }
+        subtitle.text = if (hasMp4) {
+            "Episode $currentEp · ${AudioMode.label(currentAudioKey)} · MP4 saves one file to Gallery · HLS keeps video + audio + subtitles offline in Kuro"
+        } else {
+            "Episode $currentEp · ${AudioMode.label(currentAudioKey)} · HLS keeps video + audio + subtitles offline in Kuro"
+        }
+        val mp4Sources = sources.filter { it.kind.equals("mp4", ignoreCase = true) }
+        val anySubtitled = sources.any { it.subtitles.isNotEmpty() }
+        // Prefer an MP4 that includes subtitles; if no source has subtitles, the first MP4 is fine.
+        val recommendedId = (mp4Sources.firstOrNull { it.subtitles.isNotEmpty() }
+            ?: mp4Sources.firstOrNull()?.takeIf { !anySubtitled })?.id
+        for (source in sources) {
             val root = inflater.inflate(R.layout.item_download_source, container, false)
             val row = DownloadSourceRow(root)
             val isMp4 = source.kind.equals("mp4", ignoreCase = true)
             row.icon.setImageResource(if (isMp4) R.drawable.ic_download else R.drawable.ic_dns)
             row.title.text = source.server.ifBlank { source.id }
             val metaParts = mutableListOf<String>()
-            metaParts.add(if (isMp4) "MP4 · saves to Gallery" else "HLS · offline in Kuro")
+            source.detail?.takeIf { it.isNotBlank() }?.let { metaParts.add(it) }
+            metaParts.add(if (isMp4) "MP4 · single file · Gallery" else "HLS · video + audio offline")
             source.language?.takeIf { it.isNotBlank() }?.let { metaParts.add(Format.titleCase(it)) }
-            if (source.subtitles.isNotEmpty()) metaParts.add("${source.subtitles.size} CC")
+            if (source.subtitles.isNotEmpty()) {
+                val n = source.subtitles.size
+                metaParts.add("$n subtitle track" + (if (n == 1) "" else "s"))
+            } else {
+                metaParts.add("no subtitles")
+            }
             if (source.id == currentSource?.id) metaParts.add("Now playing")
+            if (source.id == recommendedId) metaParts.add("Recommended")
             row.meta.text = metaParts.joinToString(" · ")
             row.badge.text = if (isMp4) "MP4" else "HLS"
             row.action.setImageResource(
                 when (existing?.status) {
                     DownloadManager.STATUS_COMPLETED -> R.drawable.ic_check
                     DownloadManager.STATUS_FAILED -> R.drawable.ic_refresh
+                    DownloadManager.STATUS_QUEUED, DownloadManager.STATUS_DOWNLOADING -> R.drawable.ic_pause
                     else -> R.drawable.ic_download
                 },
             )
             root.setOnClickListener { startDownloadFor(source, dialog) }
+            container.addView(root)
         }
-        if (container.childCount == 0) {
-            val tv = TextView(this)
-            tv.text = "No downloadable sources for this episode."
-            tv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-            tv.setPadding(0, dp(16), 0, dp(8))
-            container.addView(tv)
-        }
-        dialog.show()
     }
 
     private fun startDownloadFor(source: StreamSource, dialog: BottomSheetDialog) {
@@ -1268,6 +1361,7 @@ class PlayerActivity : AppCompatActivity() {
             kind = kind,
             direct = source.url,
             referer = "https://www.anivault.co/",
+            subtitles = source.subtitles,
         )
         val existing = DownloadManager.get(request.id)
         if (existing != null) {
@@ -1360,6 +1454,8 @@ class PlayerActivity : AppCompatActivity() {
         val speedGroup = content.findViewById<ChipGroup>(R.id.settings_speed_group)
         val qualityGroup = content.findViewById<ChipGroup>(R.id.settings_quality_group)
 
+        content.findViewById<TextView>(R.id.settings_version)?.text =
+            "KURO ${com.kozy.kuro.data.Updater.installedVersionName(this)} · STREAMS FROM PUBLIC SOURCES"
         swCc.isChecked = prefs.ccEnabled
         swAuto.isChecked = prefs.autoNext
         swCc.setOnCheckedChangeListener { _, checked ->
@@ -1407,6 +1503,13 @@ class PlayerActivity : AppCompatActivity() {
         private const val EXTRA_AUDIO_KEY = "audio_key"
         private const val EXTRA_TOTAL_EPISODES = "total_episodes"
         private const val EXTRA_LOCAL_FILE = "local_file"
+        private const val EXTRA_LOCAL_SUBTITLES = "local_subtitles"
+
+        @Suppress("DEPRECATION")
+        private fun readLocalSubtitles(intent: Intent?): List<LocalSubtitle> {
+            val raw = intent?.getSerializableExtra(EXTRA_LOCAL_SUBTITLES) as? ArrayList<*> ?: return emptyList()
+            return raw.filterIsInstance<LocalSubtitle>()
+        }
 
         /**
          * Instrumented-test hook: latest ExoPlayer playback state (one of
@@ -1457,6 +1560,7 @@ class PlayerActivity : AppCompatActivity() {
             audioKey: String,
             totalEpisodes: Int,
             localFile: String,
+            subtitles: List<LocalSubtitle> = emptyList(),
         ): Intent {
             val intent = Intent(context, PlayerActivity::class.java).apply {
                 putExtra(EXTRA_ID, animeId)
@@ -1467,6 +1571,7 @@ class PlayerActivity : AppCompatActivity() {
                 putExtra(EXTRA_AUDIO_KEY, audioKey)
                 putExtra(EXTRA_TOTAL_EPISODES, totalEpisodes)
                 putExtra(EXTRA_LOCAL_FILE, localFile)
+                putExtra(EXTRA_LOCAL_SUBTITLES, ArrayList(subtitles))
             }
             context.startActivity(intent)
             return intent

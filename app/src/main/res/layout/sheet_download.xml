@@ -60,7 +60,7 @@
             android:layout_weight="1"
             android:fontFamily="@font/geist_regular"
             android:lineSpacingExtra="2dp"
-            android:text="MP4 picks are exported to your gallery under Movies/Kuro. HLS picks are saved inside Kuro for offline playback."
+            android:text="MP4 picks save one file to Gallery › Movies/Kuro. HLS picks save video + audio + subtitles offline inside Kuro. Subtitles from the source are kept for offline playback."
             android:textColor="@color/text_secondary"
             android:textSize="11sp" />
     </LinearLayout>
