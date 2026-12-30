@@ -2,7 +2,7 @@
 
 KURO is a fast, dark, native Android player for streaming anime. Built with Kotlin, Jetpack and Media3 / ExoPlayer.
 
-- **Website:** https://kozpyp.github.io/kuro-android/
+- **Website:** https://kozypy.github.io/kuro-android/
 - **Download latest APK:** https://github.com/KozyPy/kuro-android/releases/latest/download/app-release.apk
 - **Source:** https://github.com/KozyPy/kuro-android
 - **License:** MIT
