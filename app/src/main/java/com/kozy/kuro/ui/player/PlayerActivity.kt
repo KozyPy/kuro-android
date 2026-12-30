@@ -2,16 +2,24 @@ package com.kozy.kuro.ui.player
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Rational
 import android.view.GestureDetector
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -55,6 +63,7 @@ import com.kozy.kuro.data.AudioTab
 import com.kozy.kuro.data.DownloadManager
 import com.kozy.kuro.data.DownloadRequest
 import com.kozy.kuro.data.DownloadTask
+import com.kozy.kuro.data.EpisodeInfo
 import com.kozy.kuro.data.KuroPrefs
 import com.kozy.kuro.data.LocalSubtitle
 import com.kozy.kuro.data.PrefsStore
@@ -115,6 +124,7 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var btnNext: ImageView
     private lateinit var btnSeekBack: ImageView
     private lateinit var btnSeekFwd: ImageView
+    private lateinit var btnPip: ImageView
     private lateinit var btnLanguage: View
     private lateinit var txtLanguage: TextView
     private lateinit var btnServers: View
@@ -165,8 +175,20 @@ class PlayerActivity : AppCompatActivity() {
     private var activeSkipRange: SkipRange? = null
     private var qualityCap: Int? = null
     private var pendingDownloadRequest: DownloadRequest? = null
+    private var inPip = false
+    private var nextUpHiddenForPip = false
+    private var pipReceiverRegistered = false
     private lateinit var gestures: GestureDetector
     private val handler = Handler(Looper.getMainLooper())
+
+    private val pipReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_PIP_TOGGLE) {
+                togglePlayPause()
+                updatePipParams()
+            }
+        }
+    }
 
     private val hideControlsRunnable = Runnable {
         if (player?.isPlaying == true && nextUpCard.visibility != View.VISIBLE) {
@@ -254,6 +276,10 @@ class PlayerActivity : AppCompatActivity() {
             applyTextSelection(false)
         }
 
+        override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+            updatePipParams()
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             android.util.Log.e("KuroPlayer", "Player error: ${error.errorCode}, ${error.message}", error)
             testLastError = error.message?.takeIf { it.isNotBlank() } ?: "PlaybackException(${error.errorCode})"
@@ -286,6 +312,7 @@ class PlayerActivity : AppCompatActivity() {
         setupPlayer()
         setupUi()
         setupGestures()
+        registerPipReceiver()
         observeTicks()
         applyOrientation()
         updateHeader()
@@ -305,7 +332,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        applyImmersive()
+        if (!inPip) applyImmersive()
     }
 
     override fun onStart() {
@@ -318,6 +345,13 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        val pipActive = inPip ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode)
+        if (pipActive) {
+            // Keep video playing when the activity is visible in the PiP window.
+            saveProgress()
+            return
+        }
         resumeOnStart = player?.isPlaying == true
         player?.pause()
         saveProgress()
@@ -327,6 +361,13 @@ class PlayerActivity : AppCompatActivity() {
         streamJob?.cancel()
         detailJob?.cancel()
         nextCountdownJob?.cancel()
+        if (pipReceiverRegistered) {
+            try {
+                unregisterReceiver(pipReceiver)
+            } catch (_: Throwable) {
+            }
+            pipReceiverRegistered = false
+        }
         handler.removeCallbacksAndMessages(null)
         saveProgress()
         playerView.player = null
@@ -337,7 +378,43 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) applyImmersive()
+        if (hasFocus && !inPip) applyImmersive()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !isFinishing && !inPip && player?.isPlaying == true &&
+            loadingOverlay.visibility != View.VISIBLE &&
+            errorOverlay.visibility != View.VISIBLE
+        ) {
+            enterPipMode()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+        if (inPip) {
+            handler.removeCallbacks(hideControlsRunnable)
+            controlsVisible = false
+            if (nextUpCard.visibility == View.VISIBLE) {
+                nextUpHiddenForPip = true
+                nextUpCard.visibility = View.GONE
+            }
+            updateControls()
+            playerTouch.visibility = View.GONE
+        } else {
+            playerTouch.visibility = View.VISIBLE
+            if (nextUpHiddenForPip) {
+                nextUpHiddenForPip = false
+                if (playbackEnded) nextUpCard.visibility = View.VISIBLE
+            }
+            controlsVisible = true
+            updateControls()
+            applyImmersive()
+            scheduleHide()
+        }
     }
 
     private fun bindViews() {
@@ -374,6 +451,7 @@ class PlayerActivity : AppCompatActivity() {
         btnNext = findViewById(R.id.btn_next_episode)
         btnSeekBack = findViewById(R.id.btn_seek_back)
         btnSeekFwd = findViewById(R.id.btn_seek_fwd)
+        btnPip = findViewById(R.id.btn_pip)
         btnLanguage = findViewById(R.id.btn_language)
         txtLanguage = findViewById(R.id.txt_btn_language)
         btnServers = findViewById(R.id.btn_servers)
@@ -427,6 +505,12 @@ class PlayerActivity : AppCompatActivity() {
         btnCenterPlay.setOnClickListener { togglePlayPause() }
         btnSeekBack.setOnClickListener { seekBy(-10_000L, null) }
         btnSeekFwd.setOnClickListener { seekBy(10_000L, null) }
+        btnPip.setOnClickListener { enterPipMode() }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
+            btnPip.visibility = View.GONE
+        }
         btnPrev.setOnClickListener { prevEpisodeNumber()?.let { playEpisode(it) } }
         btnNext.setOnClickListener { nextEpisodeNumber()?.let { playEpisode(it) } }
         btnLanguage.setOnClickListener { showAudioSheet() }
@@ -515,10 +599,92 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun applyImmersive() {
+        if (inPip) return
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    // ------------------------------------------------------- picture-in-picture
+
+    private fun registerPipReceiver() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || pipReceiverRegistered) return
+        ContextCompat.registerReceiver(
+            this,
+            pipReceiver,
+            IntentFilter(ACTION_PIP_TOGGLE),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        pipReceiverRegistered = true
+    }
+
+    private fun buildPipParams(): PictureInPictureParams {
+        val size = player?.videoSize
+        val ratio = if (size != null && size.width > 0 && size.height > 0) {
+            val value = size.width.toFloat() / size.height.toFloat()
+            when {
+                value < 0.42f -> Rational(42, 100)
+                value > 2.39f -> Rational(239, 100)
+                else -> Rational(size.width, size.height)
+            }
+        } else {
+            Rational(16, 9)
+        }
+        val playing = player?.isPlaying == true
+        val label = if (playing) "Pause" else "Play"
+        val toggleIntent = Intent(ACTION_PIP_TOGGLE).setPackage(packageName)
+        val pending = PendingIntent.getBroadcast(
+            this,
+            0,
+            toggleIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val action = RemoteAction(
+            Icon.createWithResource(this, if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+            label,
+            label,
+            pending,
+        )
+        return PictureInPictureParams.Builder()
+            .setAspectRatio(ratio)
+            .setActions(listOf(action))
+            .build()
+    }
+
+    private fun updatePipParams() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isFinishing || isDestroyed) return
+        try {
+            setPictureInPictureParams(buildPipParams())
+        } catch (_: Throwable) {
+            // PiP is optional; never break playback if the device rejects params.
+        }
+    }
+
+    private fun enterPipMode() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            Toast.makeText(this, "Pop-up play needs Android 8.0 or newer", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            Toast.makeText(this, "Pop-up play isn't supported on this device", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (player == null) return
+        if (loadingOverlay.visibility == View.VISIBLE || errorOverlay.visibility == View.VISIBLE) {
+            Toast.makeText(this, "Wait for the video to load first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isInPictureInPictureMode) return
+        handler.removeCallbacks(hideControlsRunnable)
+        val entered = try {
+            enterPictureInPictureMode(buildPipParams())
+        } catch (_: Throwable) {
+            false
+        }
+        if (!entered) {
+            Toast.makeText(this, "Couldn't open pop-up play", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun applyOrientation() {
@@ -806,6 +972,7 @@ class PlayerActivity : AppCompatActivity() {
         if (isLocal || episode == currentEp) return
         saveProgress()
         cancelNextCountdown()
+        nextUpHiddenForPip = false
         nextUpCard.visibility = View.GONE
         loadStream(episode, currentAudioKey, null, resumeAt = 0L)
         updateHeader()
@@ -834,8 +1001,13 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun showNextUp(nextEpisode: Int) {
         cancelNextCountdown()
+        nextUpHiddenForPip = false
         nextUpCard.visibility = View.VISIBLE
         txtNextUpTitle.text = "Episode $nextEpisode"
+        if (inPip) {
+            nextUpHiddenForPip = true
+            nextUpCard.visibility = View.GONE
+        }
         if (!prefs.autoNext) {
             txtNextCountdown.text = "Auto-play is off — start it whenever you're ready"
             return
@@ -884,21 +1056,25 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun toggleControls() {
+        if (inPip) return
         controlsVisible = !controlsVisible
         updateControls()
         if (controlsVisible) scheduleHide() else handler.removeCallbacks(hideControlsRunnable)
     }
 
     private fun updateControls() {
-        val vis = if (controlsVisible) View.VISIBLE else View.GONE
+        val showChrome = controlsVisible && !inPip
+        val vis = if (showChrome) View.VISIBLE else View.GONE
         topScrim.visibility = vis
         topBar.visibility = vis
         bottomScrim.visibility = vis
         bottomBar.visibility = vis
-        val playing = player?.isPlaying == true
-        btnCenterPlay.visibility = if (controlsVisible && !playing) View.VISIBLE else View.GONE
+        // ExoPlayer-style center play/pause stays visible whenever the controls are shown.
+        btnCenterPlay.visibility = vis
+        watermark.visibility = if (inPip) View.GONE else View.VISIBLE
+        if (inPip) skipPill.visibility = View.GONE
         watermark.animate()
-            .translationY(if (controlsVisible) -dp(82).toFloat() else 0f)
+            .translationY(if (showChrome) -dp(82).toFloat() else 0f)
             .setDuration(200L)
             .start()
     }
@@ -915,12 +1091,13 @@ class PlayerActivity : AppCompatActivity() {
                 else -> R.drawable.ic_play
             },
         )
-        btnCenterPlay.visibility = if (controlsVisible && !playing) View.VISIBLE else View.GONE
+        btnCenterPlay.contentDescription = getString(if (playing) R.string.pause else R.string.play_now)
+        updatePipParams()
     }
 
     private fun scheduleHide() {
         handler.removeCallbacks(hideControlsRunnable)
-        if (player?.isPlaying == true && nextUpCard.visibility != View.VISIBLE) {
+        if (!inPip && player?.isPlaying == true && nextUpCard.visibility != View.VISIBLE) {
             handler.postDelayed(hideControlsRunnable, 3200L)
         }
     }
@@ -941,7 +1118,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun updateSkipPill(posMs: Long) {
         val src = currentSource
-        if (src == null || isLocal) {
+        if (src == null || isLocal || inPip) {
             if (skipPill.visibility != View.GONE) skipPill.visibility = View.GONE
             activeSkipRange = null
             return
@@ -980,8 +1157,22 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun flashIndicator(indicator: View) {
         indicator.animate().cancel()
-        indicator.alpha = 1f
-        indicator.animate().alpha(0f).setStartDelay(480L).setDuration(240L).start()
+        indicator.alpha = 0f
+        indicator.scaleX = 0.92f
+        indicator.scaleY = 0.92f
+        indicator.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(140L)
+            .withEndAction {
+                indicator.animate()
+                    .alpha(0f)
+                    .setStartDelay(560L)
+                    .setDuration(240L)
+                    .start()
+            }
+            .start()
     }
 
     private fun updateHeader() {
@@ -1468,6 +1659,21 @@ class PlayerActivity : AppCompatActivity() {
 
         val nums = episodeNumbers.distinct().sorted().ifEmpty { listOf(currentEp) }
         count.text = "${nums.size} EPISODE" + (if (nums.size == 1) "" else "S") + " · NOW PLAYING EP $currentEp"
+
+        val episode = detail?.episodes?.firstOrNull { it.number == currentEp }
+        val info = EpisodeInfo.build(
+            episode = episode,
+            number = currentEp,
+            animeTitle = detail?.title?.takeIf { it.isNotBlank() } ?: animeTitle,
+            synopsis = detail?.synopsis.orEmpty(),
+        )
+        content.findViewById<TextView>(R.id.episodes_sheet_ep_eyebrow).text = info.eyebrow
+        content.findViewById<TextView>(R.id.episodes_sheet_ep_title).text = info.title
+        val infoMeta = content.findViewById<TextView>(R.id.episodes_sheet_ep_meta)
+        infoMeta.text = info.meta
+        infoMeta.visibility = if (info.meta.isBlank()) View.GONE else View.VISIBLE
+        content.findViewById<TextView>(R.id.episodes_sheet_ep_desc).text = info.description
+
         val ranges = if (nums.size > 60) {
             nums.chunked(50).map { chunk -> "${chunk.first()}–${chunk.last()}" to chunk }
         } else {
@@ -1550,6 +1756,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val ACTION_PIP_TOGGLE = "com.kozy.kuro.action.PIP_TOGGLE"
         private const val EXTRA_ID = "anime_id"
         private const val EXTRA_TITLE = "anime_title"
         private const val EXTRA_POSTER = "anime_poster"

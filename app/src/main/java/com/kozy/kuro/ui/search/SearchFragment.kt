@@ -13,6 +13,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
@@ -94,8 +95,12 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             prefs().clearRecentSearches()
             populateRecents()
         }
+        view.findViewById<View>(R.id.search_back).setOnClickListener {
+            hideKeyboard()
+            requireActivity().onBackPressedDispatcher.onBackPressed()
+        }
         clear.setOnClickListener {
-            input.setText("")
+            if (input.text.isNullOrEmpty()) hideKeyboard() else input.setText("")
         }
 
         input.addTextChangedListener(object : TextWatcher {
@@ -132,15 +137,26 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
     override fun onDestroyView() {
         suggestionJob?.cancel()
         searchJob?.cancel()
+        suggestionJob = null
+        searchJob = null
         super.onDestroyView()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (hidden && view != null) hideKeyboard()
     }
 
     // ---------------------------------------------------------- text flow
 
     private fun onQueryChanged(raw: String) {
+        if (view == null) return
         val q = raw.trim()
+        // Cancel any in-flight suggestion/search request before changing state.
         suggestionJob?.cancel()
+        suggestionJob = null
         searchJob?.cancel()
+        searchJob = null
         activeQuery = q
         clear.visibility = if (raw.isEmpty()) View.GONE else View.VISIBLE
         if (q.length < 2) {
@@ -149,10 +165,12 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         }
         landing.visibility = View.GONE
         resultsWrap.visibility = View.GONE
+        loading.visibility = View.GONE
+        noResults.visibility = View.GONE
         suggestions.visibility = View.VISIBLE
-        suggestionsContainer.removeAllViews()
+        renderSuggestionLoading(q)
         suggestionJob = viewLifecycleOwner.lifecycleScope.launch {
-            delay(260)
+            delay(260L)
             val list = try {
                 repo.suggest(q)
             } catch (e: CancellationException) {
@@ -160,18 +178,44 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             } catch (_: Throwable) {
                 emptyList()
             }
-            if (activeQuery != q) return@launch
+            if (activeQuery != q || view == null) return@launch
             renderSuggestions(q, list.take(8))
         }
     }
 
-    private fun renderSuggestions(query: String, list: List<AnimeCard>) {
-        if (!isAdded) return
+    private fun buildSearchAllRow(ctx: Context, query: String): TextView =
+        TextView(ctx).apply {
+            text = "Search all results for “$query”  →"
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
+            textSize = 14f
+            typeface = ResourcesCompat.getFont(ctx, R.font.geist_semibold)
+            setPadding(0, ctx.dp(10), 0, ctx.dp(10))
+            isClickable = true
+            setOnClickListener { performSearch(query) }
+        }
+
+    private fun renderSuggestionLoading(query: String) {
+        if (view == null) return
         val ctx = requireContext()
         suggestionsContainer.removeAllViews()
+        suggestionsContainer.addView(buildSearchAllRow(ctx, query))
+        val loadingRow = TextView(ctx).apply {
+            text = "Searching suggestions…"
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+            textSize = 13f
+            setPadding(0, ctx.dp(8), 0, ctx.dp(8))
+        }
+        suggestionsContainer.addView(loadingRow)
+    }
+
+    private fun renderSuggestions(query: String, list: List<AnimeCard>) {
+        if (!isAdded || view == null) return
+        val ctx = requireContext()
+        suggestionsContainer.removeAllViews()
+        suggestionsContainer.addView(buildSearchAllRow(ctx, query))
         if (list.isEmpty()) {
             val hint = TextView(ctx)
-            hint.text = "No quick matches. Tap to search for “$query”."
+            hint.text = "No quick matches. Tap above to search for “$query”."
             hint.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
             hint.textSize = 13f
             hint.setPadding(0, ctx.dp(10), 0, ctx.dp(10))
@@ -202,6 +246,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         val q = query.trim()
         if (q.isEmpty() || view == null) return
         suggestionJob?.cancel()
+        suggestionJob = null
         searchJob?.cancel()
         hideKeyboard()
         val store = KuroPrefs.get(requireContext())
@@ -215,14 +260,16 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         resultsTitle.text = "SEARCHING FOR “${q.uppercase(Locale.US)}”"
         results.clear()
         resultsAdapter?.notifyDataSetChanged()
+        resultsGrid.scrollToPosition(0)
         searchJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val list = repo.search(q)
-                if (activeQuery != q || !isAdded) return@launch
+                if (activeQuery != q || view == null) return@launch
                 loading.visibility = View.GONE
                 results.clear()
                 results.addAll(list)
                 resultsAdapter?.notifyDataSetChanged()
+                resultsGrid.scrollToPosition(0)
                 if (list.isEmpty()) {
                     noResults.visibility = View.VISIBLE
                     noResultsHint.text = "Nothing matched “$q”. Try a shorter title or a different spelling."
@@ -234,7 +281,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (activeQuery != q || !isAdded) return@launch
+                if (activeQuery != q || view == null) return@launch
                 loading.visibility = View.GONE
                 results.clear()
                 resultsAdapter?.notifyDataSetChanged()
@@ -251,7 +298,15 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         if (view == null) return
         landing.visibility = View.VISIBLE
         suggestions.visibility = View.GONE
+        suggestionsContainer.removeAllViews()
         resultsWrap.visibility = View.GONE
+        loading.visibility = View.GONE
+        noResults.visibility = View.GONE
+        resultsTitle.text = ""
+        if (results.isNotEmpty()) {
+            results.clear()
+            resultsAdapter?.notifyDataSetChanged()
+        }
         populateRecents()
     }
 

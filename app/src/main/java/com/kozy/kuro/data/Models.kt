@@ -91,6 +91,8 @@ data class Episode(
     val thumbnail: String? = null,
     val filler: Boolean = false,
     val recap: Boolean = false,
+    val description: String? = null,
+    val overview: String? = null,
 )
 
 data class Trailer(

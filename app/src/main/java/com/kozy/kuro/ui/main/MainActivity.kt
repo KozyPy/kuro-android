@@ -26,6 +26,7 @@ class MainActivity : AppCompatActivity(), BrowseNavigator {
     private lateinit var navItems: Array<LinearLayout>
     private lateinit var navIcons: Array<ImageView>
     private lateinit var navLabels: Array<TextView>
+    private lateinit var bottomNav: View
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +72,7 @@ class MainActivity : AppCompatActivity(), BrowseNavigator {
     }
 
     private fun bindNav() {
+        bottomNav = findViewById(R.id.bottom_nav)
         val itemIds = intArrayOf(R.id.nav_home, R.id.nav_browse, R.id.nav_search, R.id.nav_library)
         val iconIds =
             intArrayOf(R.id.nav_home_icon, R.id.nav_browse_icon, R.id.nav_search_icon, R.id.nav_library_icon)
@@ -110,6 +112,8 @@ class MainActivity : AppCompatActivity(), BrowseNavigator {
     }
 
     private fun updateNav() {
+        // Search is a focused, full-screen experience with its own back button.
+        bottomNav.visibility = if (current == 2) View.GONE else View.VISIBLE
         val active = ContextCompat.getColor(this, R.color.text_primary)
         val idle = ContextCompat.getColor(this, R.color.text_tertiary)
         for (i in 0 until 4) {

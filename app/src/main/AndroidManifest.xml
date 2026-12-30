@@ -8,6 +8,10 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <uses-feature
+        android:name="android.software.picture_in_picture"
+        android:required="false" />
+
     <application
         android:name=".KuroApp"
         android:allowBackup="true"
@@ -44,6 +48,8 @@
             android:name=".ui.player.PlayerActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:theme="@style/Theme.Kuro.Player"
             android:parentActivityName=".ui.detail.DetailActivity" />
 

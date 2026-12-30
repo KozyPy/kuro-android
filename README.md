@@ -15,7 +15,9 @@ KURO is a fast, dark, native Android player for streaming anime. Built with Kotl
   - MP4 sources download as one file and are exported to your Gallery under `Movies/Kuro` (also playable offline inside Kuro).
   - HLS sources are saved inside Kuro with the video playlist, separate audio rendition (master playlists with `EXT-X-MEDIA:TYPE=AUDIO`), AES-128 keys / fMP4 init maps, and a local master playlist so offline playback keeps the audio.
   - All playable subtitle tracks attached to the source are downloaded with the episode. WebVTT and SRT are kept as-is; ASS/SSA scripts are converted to SRT; bitmap formats such as `.sup` are skipped. Offline subtitles stay available through the CC toggle.
-- **Player controls** — gesture seeking, brightness/volume swipes, playback speed 0.5×–2×, skip intro/outro, auto-play next episode countdown, resume progress, caption toggle.
+- **Player controls** — double-tap to seek ±10s, ExoPlayer-style center play/pause button, picture-in-picture (pop-up play), playback speed 0.5×–2×, skip intro/outro, auto-play next episode countdown, resume progress, caption toggle.
+- **Episode details** — the detail page and player episode sheet show the focused/current episode's title, air date and description.
+- **Focused search** — Search opens full-screen without the bottom navigation bar, has a back button, debounced suggestions, a tap-to-search-all row and clean handling while the query changes.
 - **Quality caps** — Auto, 1080p, 720p, 480p, 360p.
 - **Library** — watchlist, continue watching, download queue (live progress, pause, retry, delete), recent searches.
 - **In-app updates** — checks GitHub Releases, downloads the official release-signed APK, verifies the package and signing key, and opens Android's in-place installer. Watchlist, downloads, progress and settings are preserved. Check manually from **Library → Update**; silent automatic checks are throttled to every few hours.
@@ -44,10 +46,10 @@ The release APK is written to `app/build/outputs/apk/release/app-release.apk`.
 Optional version overrides for CI/tag builds:
 
 ```bash
-KURO_VERSION_NAME=1.1.2 KURO_VERSION_CODE=10102 ./gradlew assembleRelease
+KURO_VERSION_NAME=1.1.3 KURO_VERSION_CODE=10103 ./gradlew assembleRelease
 ```
 
-When a tag like `v1.1.2` is pushed, GitHub Actions sets the version from the tag, runs unit tests, builds the debug/release APKs, publishes a GitHub Release with `app-release.apk` and `kuro-release-<tag>.apk`, and runs the instrumented UI test on an Android API 34 emulator.
+When a tag like `v1.1.3` is pushed, GitHub Actions sets the version from the tag, runs unit tests, builds the debug/release APKs, publishes a GitHub Release with `app-release.apk` and `kuro-release-<tag>.apk`, and runs the instrumented UI test on an Android API 34 emulator.
 
 ## Project structure
 
@@ -57,7 +59,7 @@ app/src/main/java/com/kozy/kuro/
   ui/          home, browse, search, detail, player, library, update prompts
   util/        formatting and UI helpers
 app/src/main/res/      layouts, drawables, themes
-app/src/test/          JVM unit tests (version compare, HLS playlist rewriting, ASS→SRT, release parsing)
+app/src/test/          JVM unit tests (version compare, HLS playlist rewriting, ASS→SRT, release parsing, episode info)
 app/src/androidTest/   instrumented player playback test
 docs/                  static promo site (GitHub Pages)
 .github/workflows/     CI: tests, APK builds, release publishing, emulator test

@@ -23,6 +23,7 @@ import com.google.android.material.imageview.ShapeableImageView
 import com.kozy.kuro.R
 import com.kozy.kuro.data.AnimeCard
 import com.kozy.kuro.data.AnimeDetail
+import com.kozy.kuro.data.EpisodeInfo
 import com.kozy.kuro.data.KuroPrefs
 import com.kozy.kuro.data.ServiceLocator
 import com.kozy.kuro.ui.adapters.AnimeCardAdapter
@@ -62,6 +63,10 @@ class DetailActivity : AppCompatActivity() {
     private lateinit var rangeGroup: ChipGroup
     private lateinit var rangeScroll: View
     private lateinit var episodesRecycler: RecyclerView
+    private lateinit var episodeEyebrow: TextView
+    private lateinit var episodeTitle: TextView
+    private lateinit var episodeMeta: TextView
+    private lateinit var episodeDesc: TextView
     private lateinit var loadingView: View
     private lateinit var errorView: View
     private lateinit var errorText: TextView
@@ -73,6 +78,7 @@ class DetailActivity : AppCompatActivity() {
     private var episodesAdapter: EpisodeCellAdapter? = null
     private var episodeNumbers: List<Int> = emptyList()
     private var ranges: List<Pair<String, List<Int>>> = emptyList()
+    private var selectedEpisode = 1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,6 +118,10 @@ class DetailActivity : AppCompatActivity() {
         rangeGroup = findViewById(R.id.detail_range_group)
         rangeScroll = findViewById(R.id.detail_range_scroll)
         episodesRecycler = findViewById(R.id.detail_episodes)
+        episodeEyebrow = findViewById(R.id.detail_episode_eyebrow)
+        episodeTitle = findViewById(R.id.detail_episode_title)
+        episodeMeta = findViewById(R.id.detail_episode_meta)
+        episodeDesc = findViewById(R.id.detail_episode_desc)
         loadingView = findViewById(R.id.detail_loading)
         errorView = findViewById(R.id.detail_error)
         errorText = findViewById(R.id.detail_error_text)
@@ -236,7 +246,13 @@ class DetailActivity : AppCompatActivity() {
         val startRange = ranges.indexOfFirst { it.second.contains(focusEpisode) }.coerceAtLeast(0)
 
         episodesRecycler.layoutManager = GridLayoutManager(this, 5)
-        episodesAdapter = EpisodeCellAdapter(emptyList(), focusEpisode) { ep -> playEpisode(ep) }
+        selectedEpisode = focusEpisode
+        episodesAdapter = EpisodeCellAdapter(emptyList(), focusEpisode) { ep ->
+            selectedEpisode = ep
+            episodesAdapter?.select(ep)
+            showEpisodeInfo(ep)
+            playEpisode(ep)
+        }
         episodesRecycler.adapter = episodesAdapter
 
         rangeGroup.removeAllViews()
@@ -250,12 +266,19 @@ class DetailActivity : AppCompatActivity() {
                 val id = ids.firstOrNull() ?: return@setOnCheckedStateChangeListener
                 val chip = group.findViewById<Chip>(id) ?: return@setOnCheckedStateChangeListener
                 val idx = (chip.tag as? Int) ?: return@setOnCheckedStateChangeListener
-                if (idx in ranges.indices) episodesAdapter?.submit(ranges[idx].second, focusEpisodeOrResume())
+                if (idx in ranges.indices) {
+                    val range = ranges[idx].second
+                    val ep = selectedEpisode.takeIf { it in range } ?: range.firstOrNull() ?: 1
+                    selectedEpisode = ep
+                    episodesAdapter?.submit(range, ep)
+                    showEpisodeInfo(ep)
+                }
             }
         } else {
             rangeScroll.visibility = View.GONE
         }
         episodesAdapter?.submit(ranges[startRange].second, focusEpisode)
+        showEpisodeInfo(focusEpisode)
 
         // Characters
         val charsSection = findViewById<View>(R.id.detail_characters_section)
@@ -334,10 +357,23 @@ class DetailActivity : AppCompatActivity() {
             else -> "Watch EP ${episodeNumbers.firstOrNull() ?: 1}"
         }
         val current = if (resumable) p!!.episode else (episodeNumbers.firstOrNull() ?: 1)
+        selectedEpisode = current
         episodesAdapter?.select(current)
+        showEpisodeInfo(current)
 
         val inList = prefs().inWatchlist(animeId)
         watchlistBtn.setImageResource(if (inList) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark)
+    }
+
+    private fun showEpisodeInfo(number: Int) {
+        val d = detail ?: return
+        val episode = d.episodes.firstOrNull { it.number == number }
+        val info = EpisodeInfo.build(episode, number, d.title, d.synopsis)
+        episodeEyebrow.text = info.eyebrow
+        episodeTitle.text = info.title
+        episodeMeta.text = info.meta
+        episodeMeta.visibility = if (info.meta.isBlank()) View.GONE else View.VISIBLE
+        episodeDesc.text = info.description
     }
 
     private fun onPlayClicked() {
