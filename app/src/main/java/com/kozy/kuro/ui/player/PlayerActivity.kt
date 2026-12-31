@@ -172,6 +172,8 @@ class PlayerActivity : AppCompatActivity() {
     private var playbackEnded = false
     private var resumeOnStart = false
     private var lastTextSelectionKey = ""
+    private var desiredAudioLanguage = ""
+    private var lastAudioSelectionKey = ""
     private var activeSkipRange: SkipRange? = null
     private var qualityCap: Int? = null
     private var pendingDownloadRequest: DownloadRequest? = null
@@ -244,6 +246,7 @@ class PlayerActivity : AppCompatActivity() {
                             exo.seekTo(seekOnReadyMs)
                         }
                     }
+                    applyAudioSelection(false)
                     applyTextSelection(false)
                     updatePlayPauseUi()
                     updateProgressUi()
@@ -273,6 +276,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         override fun onTracksChanged(tracks: Tracks) {
+            applyAudioSelection(false)
             applyTextSelection(false)
         }
 
@@ -797,6 +801,9 @@ class PlayerActivity : AppCompatActivity() {
         seekOnReadyMs = 0L
         seekApplied = false
         lastTextSelectionKey = ""
+        desiredAudioLanguage = ""
+        lastAudioSelectionKey = ""
+        clearAudioOverride()
         val builder = MediaItem.Builder().setUri(Uri.fromFile(file))
         val subs = localSubtitles
             .filter { it.path.isNotBlank() && File(it.path).exists() }
@@ -843,6 +850,10 @@ class PlayerActivity : AppCompatActivity() {
         seekOnReadyMs = resumeAt.coerceAtLeast(0L)
         seekApplied = false
         lastTextSelectionKey = ""
+        desiredAudioLanguage = source.language?.takeIf { it.isNotBlank() }
+            ?: AudioMode.languageOfKey(currentAudioKey)
+        lastAudioSelectionKey = ""
+        applyPreferredAudioLanguage(desiredAudioLanguage)
         activeSkipRange = null
         skipPill.visibility = View.GONE
         cancelNextCountdown()
@@ -1223,6 +1234,69 @@ class PlayerActivity : AppCompatActivity() {
                 builder.addOverride(override)
             }
         }
+        exo.trackSelectionParameters = builder.build()
+    }
+
+    /** Sets Media3's preferred audio language before the new media item is prepared. */
+    private fun applyPreferredAudioLanguage(language: String) {
+        val exo = player ?: return
+        val builder = exo.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+        if (language.isNotBlank()) {
+            builder.setPreferredAudioLanguage(AudioMode.isoCode(language))
+        } else {
+            builder.setPreferredAudioLanguage(null)
+        }
+        exo.trackSelectionParameters = builder.build()
+    }
+
+    private fun clearAudioOverride() {
+        val exo = player ?: return
+        val builder = exo.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .setPreferredAudioLanguage(null)
+        exo.trackSelectionParameters = builder.build()
+    }
+
+    /**
+     * Multi-language HLS sources (VdoHide) expose several audio renditions in
+     * one master playlist. Force the rendition that matches the language the
+     * user picked so e.g. Tamil actually plays instead of the default Hindi.
+     */
+    private fun applyAudioSelection(force: Boolean) {
+        if (isLocal) return
+        val exo = player ?: return
+        val wanted = AudioMode.normalizeLanguage(desiredAudioLanguage)
+        if (wanted.isBlank()) return
+        val audioGroups = exo.currentTracks.groups.filter {
+            it.type == C.TRACK_TYPE_AUDIO && it.length > 0
+        }
+        if (audioGroups.isEmpty()) return
+
+        fun groupMatches(group: Tracks.Group): Boolean {
+            for (i in 0 until group.length) {
+                val format = group.getTrackFormat(i)
+                if (AudioMode.matchesLanguage(format.language, wanted)) return true
+                if (AudioMode.matchesLanguage(format.label, wanted)) return true
+            }
+            return AudioMode.matchesLanguage(group.mediaTrackGroup.id, wanted)
+        }
+
+        val chosen = audioGroups.firstOrNull(::groupMatches)
+        val key = wanted + "|" + audioGroups.joinToString(",") { group ->
+            val formats = (0 until group.length).take(3).joinToString("/") { i ->
+                val f = group.getTrackFormat(i)
+                "${f.language.orEmpty()}:${f.label.orEmpty()}"
+            }
+            "${group.mediaTrackGroup.id}:$formats:${group.isSelected}"
+        } + "|" + (chosen?.mediaTrackGroup?.id ?: "")
+        if (!force && key == lastAudioSelectionKey) return
+        lastAudioSelectionKey = key
+        if (chosen == null) return
+
+        val builder = exo.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .addOverride(TrackSelectionOverride(chosen.mediaTrackGroup, 0))
         exo.trackSelectionParameters = builder.build()
     }
 

@@ -1,5 +1,7 @@
 package com.kozy.kuro.data
 
+import java.util.Locale
+
 /** A compact anime card used by rows, grids, search results and recommendations. */
 data class AnimeCard(
     val id: String = "",
@@ -184,6 +186,68 @@ object AudioMode {
     }
 
     fun audioParam(key: String?): String = if (isSub(key)) "sub" else "dub"
+
+    /** Language for an audio key: "japanese" for SUB, otherwise the dub language. */
+    fun languageOfKey(key: String?): String = if (isSub(key)) "japanese" else langOf(key)
+
+    /** Normalizes ISO 639-1/639-2 codes, names and provider labels to one language key. */
+    fun normalizeLanguage(raw: String?): String {
+        val s = raw?.trim()?.lowercase(Locale.US).orEmpty()
+        if (s.isEmpty()) return ""
+        val trimmed = s.substringBefore('(').trim()
+        return when {
+            trimmed == "hi" || trimmed == "hin" || s.contains("hindi") || s.contains("हिन्दी") || s.contains("हिंदी") -> "hindi"
+            trimmed == "ta" || trimmed == "tam" || s.contains("tamil") -> "tamil"
+            trimmed == "te" || trimmed == "tel" || s.contains("telugu") -> "telugu"
+            trimmed == "ml" || trimmed == "mal" || s.contains("malayalam") -> "malayalam"
+            trimmed == "kn" || trimmed == "kan" || s.contains("kannada") -> "kannada"
+            trimmed == "bn" || trimmed == "ben" || s.contains("bengali") || s.contains("bangla") -> "bengali"
+            trimmed == "en" || trimmed == "eng" || s.contains("english") -> "english"
+            trimmed == "ja" || trimmed == "jpn" || s.contains("japanese") -> "japanese"
+            trimmed == "es" || trimmed == "spa" || s.contains("spanish") -> "spanish"
+            trimmed == "de" || trimmed == "ger" || trimmed == "deu" || s.contains("german") -> "german"
+            trimmed == "fr" || trimmed == "fre" || trimmed == "fra" || s.contains("french") -> "french"
+            trimmed == "pt" || trimmed == "por" || s.contains("portuguese") -> "portuguese"
+            trimmed == "ko" || trimmed == "kor" || s.contains("korean") -> "korean"
+            trimmed == "ar" || trimmed == "ara" || s.contains("arabic") -> "arabic"
+            trimmed == "ru" || trimmed == "rus" || s.contains("russian") -> "russian"
+            trimmed == "id" || trimmed == "ind" || s.contains("indonesian") -> "indonesian"
+            trimmed == "th" || trimmed == "tha" || s.contains("thai") -> "thai"
+            trimmed == "vi" || trimmed == "vie" || s.contains("vietnamese") -> "vietnamese"
+            trimmed == "ur" || trimmed == "urd" || s.contains("urdu") -> "urdu"
+            else -> trimmed
+        }
+    }
+
+    /** ISO 639-1 code used by Media3's preferred-audio-language matching. */
+    fun isoCode(language: String?): String = when (normalizeLanguage(language)) {
+        "hindi" -> "hi"
+        "tamil" -> "ta"
+        "telugu" -> "te"
+        "malayalam" -> "ml"
+        "kannada" -> "kn"
+        "bengali" -> "bn"
+        "english" -> "en"
+        "japanese" -> "ja"
+        "spanish" -> "es"
+        "german" -> "de"
+        "french" -> "fr"
+        "portuguese" -> "pt"
+        "korean" -> "ko"
+        "arabic" -> "ar"
+        "russian" -> "ru"
+        "indonesian" -> "id"
+        "thai" -> "th"
+        "vietnamese" -> "vi"
+        "urdu" -> "ur"
+        else -> normalizeLanguage(language)
+    }
+
+    fun matchesLanguage(candidate: String?, wanted: String?): Boolean {
+        val target = normalizeLanguage(wanted)
+        if (target.isBlank()) return false
+        return normalizeLanguage(candidate) == target
+    }
 
     fun label(key: String?): String {
         if (isSub(key)) return "SUB"

@@ -46,10 +46,10 @@ The release APK is written to `app/build/outputs/apk/release/app-release.apk`.
 Optional version overrides for CI/tag builds:
 
 ```bash
-KURO_VERSION_NAME=1.1.5 KURO_VERSION_CODE=10105 ./gradlew assembleRelease
+KURO_VERSION_NAME=1.1.6 KURO_VERSION_CODE=10106 ./gradlew assembleRelease
 ```
 
-When a tag like `v1.1.5` is pushed, GitHub Actions sets the version from the tag, runs unit tests, builds the debug/release APKs, publishes a GitHub Release with `app-release.apk` and `kuro-release-<tag>.apk`, and runs the instrumented UI test on an Android API 34 emulator.
+When a tag like `v1.1.6` is pushed, GitHub Actions sets the version from the tag, runs unit tests, builds the debug/release APKs, publishes a GitHub Release with `app-release.apk` and `kuro-release-<tag>.apk`, and runs the instrumented UI test on an Android API 34 emulator.
 
 ## Project structure
 

@@ -363,7 +363,12 @@ object DownloadManager {
                 val variantUrl = resp.request.url.toString()
                 val variantPlaylist = resp.use { it.body?.string().orEmpty() }
                 if (variantPlaylist.isBlank()) throw IOException("Empty variant playlist")
-                val audio = pickAudioRendition(text, firstUrl, variant.audioGroup)
+                val audio = pickAudioRendition(
+                    text,
+                    firstUrl,
+                    variant.audioGroup,
+                    AudioMode.languageOfKey(request.audioKey),
+                )
                 if (audio != null) {
                     val audioResp = fetchWithRetry(audio.uri, headers)
                     val audioUrl = audioResp.request.url.toString()
@@ -900,6 +905,8 @@ object DownloadManager {
         val uri: String,
         val default: Boolean,
         val rawLine: String,
+        val language: String = "",
+        val name: String = "",
     )
 
     internal fun parseVariants(playlist: String, baseUrl: String): List<HlsVariant> {
@@ -954,22 +961,37 @@ object DownloadManager {
                     uri = resolveUrl(baseUrl, uri),
                     default = attrs["DEFAULT"].equals("YES", ignoreCase = true),
                     rawLine = line,
+                    language = attrs["LANGUAGE"].orEmpty(),
+                    name = attrs["NAME"].orEmpty(),
                 )
             )
         }
         return out
     }
 
-    /** Picks the default audio rendition for [audioGroup], falling back to the first one. */
+    /**
+     * Picks the audio rendition matching [preferredLanguage] (when supplied and
+     * present), otherwise the default rendition for [audioGroup], falling back
+     * to the first one.
+     */
     internal fun pickAudioRendition(
         playlist: String,
         baseUrl: String,
         audioGroup: String,
+        preferredLanguage: String? = null,
     ): HlsAudioRendition? {
         val all = parseAudioRenditions(playlist, baseUrl)
         if (all.isEmpty()) return null
         val scoped = if (audioGroup.isBlank()) all else all.filter { it.groupId == audioGroup }
         val pool = scoped.ifEmpty { all }
+        if (!preferredLanguage.isNullOrBlank()) {
+            val wanted = AudioMode.normalizeLanguage(preferredLanguage)
+            val match = pool.firstOrNull { rendition ->
+                AudioMode.normalizeLanguage(rendition.language) == wanted ||
+                    AudioMode.normalizeLanguage(rendition.name) == wanted
+            }
+            if (match != null) return match
+        }
         return pool.firstOrNull { it.default } ?: pool.firstOrNull()
     }
 

@@ -68,5 +68,15 @@ class FormatTest {
         assertEquals("sub", AudioMode.audioParam("sub"))
         assertEquals("SUB", AudioMode.label("sub"))
         assertEquals("English DUB", AudioMode.label("dub:english"))
+        assertEquals("japanese", AudioMode.languageOfKey("sub"))
+        assertEquals("tamil", AudioMode.languageOfKey("dub:Tamil"))
+        assertEquals("hindi", AudioMode.normalizeLanguage("hin"))
+        assertEquals("tamil", AudioMode.normalizeLanguage("tam"))
+        assertEquals("telugu", AudioMode.normalizeLanguage("tel"))
+        assertEquals("hi", AudioMode.isoCode("hindi"))
+        assertEquals("ta", AudioMode.isoCode("Tamil"))
+        assertTrue(AudioMode.matchesLanguage("hin", "hindi"))
+        assertTrue(AudioMode.matchesLanguage("English", "eng"))
+        assertFalse(AudioMode.matchesLanguage("hin", "tamil"))
     }
 }
