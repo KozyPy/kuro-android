@@ -13,7 +13,7 @@ class HlsPlaylistTest {
     private val master = """
         #EXTM3U
         #EXT-X-VERSION:3
-        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="hin",NAME="Hindi",DEFAULT=YES,AUTOSELECT=YES,URI="audio/hin.m3u8"
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="hin",NAME="Hindi",DEFAULT=YES,AUTOSELECT=YES,URI="https://cdn.example/video/audio/hin.m3u8"
         #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="eng",NAME="English",DEFAULT=NO,URI="https://other.example/eng.m3u8"
         #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English",URI="subs/en.m3u8"
         #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="tam",NAME="Tamil",URI=""
@@ -60,7 +60,7 @@ class HlsPlaylistTest {
         val audio = DownloadManager.pickAudioRendition(master, base, "audio")
         assertNotNull(audio)
         assertEquals("Hindi", DownloadManager.parseAttributes(audio!!.rawLine.substringAfter(':'))["NAME"])
-        assertTrue(audio.uri.endsWith("audio/hin.m3u8"))
+        assertTrue(audio.uri.endsWith("https://cdn.example/video/audio/hin.m3u8"))
         // Unknown group falls back to the default rendition instead of failing.
         val fallback = DownloadManager.pickAudioRendition(master, base, "missing-group")
         assertEquals(audio.uri, fallback?.uri)
@@ -70,25 +70,25 @@ class HlsPlaylistTest {
     fun picksRequestedLanguageAudioRendition() {
         val multi = """
             #EXTM3U
-            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="hin",NAME="Hindi",DEFAULT=YES,URI="audio/hin.m3u8"
-            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="tam",NAME="Tamil",DEFAULT=NO,URI="audio/tam.m3u8"
-            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="tel",NAME="Telugu",DEFAULT=NO,URI="audio/tel.m3u8"
-            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="eng",NAME="English",DEFAULT=NO,URI="audio/eng.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="hin",NAME="Hindi",DEFAULT=YES,URI="https://cdn.example/video/audio/hin.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="tam",NAME="Tamil",DEFAULT=NO,URI="https://cdn.example/video/audio/tam.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="tel",NAME="Telugu",DEFAULT=NO,URI="https://cdn.example/video/audio/tel.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="eng",NAME="English",DEFAULT=NO,URI="https://cdn.example/video/audio/eng.m3u8"
             #EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1280x720,AUDIO="audio"
             720p/index.m3u8
         """.trimIndent()
         val hindi = DownloadManager.pickAudioRendition(multi, base, "audio", "hindi")
-        assertEquals("audio/hin.m3u8", hindi?.uri)
+        assertEquals("https://cdn.example/video/audio/hin.m3u8", hindi?.uri)
         val tamil = DownloadManager.pickAudioRendition(multi, base, "audio", "tamil")
-        assertEquals("audio/tam.m3u8", tamil?.uri)
+        assertEquals("https://cdn.example/video/audio/tam.m3u8", tamil?.uri)
         assertEquals("tam", tamil?.language)
         val telugu = DownloadManager.pickAudioRendition(multi, base, "audio", "telugu")
-        assertEquals("audio/tel.m3u8", telugu?.uri)
+        assertEquals("https://cdn.example/video/audio/tel.m3u8", telugu?.uri)
         val english = DownloadManager.pickAudioRendition(multi, base, "audio", "dub:english")
-        assertEquals("audio/eng.m3u8", english?.uri)
+        assertEquals("https://cdn.example/video/audio/eng.m3u8", english?.uri)
         // Unknown language falls back to the playlist default instead of failing.
         val fallback = DownloadManager.pickAudioRendition(multi, base, "audio", "klingon")
-        assertEquals("audio/hin.m3u8", fallback?.uri)
+        assertEquals("https://cdn.example/video/audio/hin.m3u8", fallback?.uri)
     }
 
     @Test

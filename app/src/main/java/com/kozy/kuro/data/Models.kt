@@ -182,7 +182,7 @@ object AudioMode {
     /** Language sent to /api/stream for dub keys (defaults to English). */
     fun langOf(key: String?): String {
         if (isSub(key)) return "japanese"
-        return key!!.substringAfter("dub:").ifBlank { "english" }
+        return key!!.substringAfter("dub:").ifBlank { "english" }.lowercase(Locale.US)
     }
 
     fun audioParam(key: String?): String = if (isSub(key)) "sub" else "dub"
