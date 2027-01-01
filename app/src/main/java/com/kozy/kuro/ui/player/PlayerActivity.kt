@@ -930,7 +930,7 @@ class PlayerActivity : AppCompatActivity() {
 
             updateHeader()
             if (isFallback) {
-                Toast.makeText(this, "Switched to ${source.server.ifBlank { source.id }}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@PlayerActivity, "Switched to ${source.server.ifBlank { source.id }}", Toast.LENGTH_SHORT).show()
             }
         }
     }
