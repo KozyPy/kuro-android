@@ -429,7 +429,7 @@ class DetailActivity : AppCompatActivity() {
     private fun shareAnime() {
         val d = detail
         val title = d?.title ?: intent.getStringExtra(EXTRA_TITLE) ?: "Anime"
-        val text = "Watch $title on Kuro — https://www.anivault.co/watch?anime=$animeId"
+        val text = "Watch $title on Kuro — https://kozypy.github.io/kuro-android/"
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)

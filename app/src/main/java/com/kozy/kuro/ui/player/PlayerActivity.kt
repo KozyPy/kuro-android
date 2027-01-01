@@ -67,10 +67,12 @@ import com.kozy.kuro.data.EpisodeInfo
 import com.kozy.kuro.data.KuroPrefs
 import com.kozy.kuro.data.LocalSubtitle
 import com.kozy.kuro.data.PrefsStore
+import com.kozy.kuro.data.RavokResolver
 import com.kozy.kuro.data.ServiceLocator
 import com.kozy.kuro.data.SkipRange
 import com.kozy.kuro.data.StreamResponse
 import com.kozy.kuro.data.StreamSource
+import com.kozy.kuro.data.isPlayable
 import com.kozy.kuro.ui.adapters.DownloadSourceRow
 import com.kozy.kuro.ui.adapters.EpisodeCellAdapter
 import com.kozy.kuro.util.Format
@@ -160,6 +162,7 @@ class PlayerActivity : AppCompatActivity() {
     private var detail: com.kozy.kuro.data.AnimeDetail? = null
     private var streamJob: Job? = null
     private var detailJob: Job? = null
+    private var playJob: Job? = null
     private var nextCountdownJob: Job? = null
     private var streamToken = 0
     private var episodeNumbers: List<Int> = emptyList()
@@ -364,6 +367,7 @@ class PlayerActivity : AppCompatActivity() {
     override fun onDestroy() {
         streamJob?.cancel()
         detailJob?.cancel()
+        playJob?.cancel()
         nextCountdownJob?.cancel()
         if (pipReceiverRegistered) {
             try {
@@ -706,6 +710,7 @@ class PlayerActivity : AppCompatActivity() {
         streamToken++
         val token = streamToken
         streamJob?.cancel()
+        playJob?.cancel()
         cancelNextCountdown()
         currentAudioKey = audioKey
         currentEp = episode
@@ -741,8 +746,8 @@ class PlayerActivity : AppCompatActivity() {
                     return@launch
                 }
                 currentStream = res
-                val source = res.sources.firstOrNull { it.id == preferredSource && it.url.isNotBlank() }
-                    ?: res.sources.firstOrNull { it.url.isNotBlank() }
+                val source = res.sources.firstOrNull { it.id == preferredSource && it.isPlayable() }
+                    ?: res.sources.firstOrNull { it.isPlayable() }
                 if (source == null) {
                     android.util.Log.w("KuroPlayer", "No playable source found!")
                     Toast.makeText(this@PlayerActivity, "No playable source found", Toast.LENGTH_LONG).show()
@@ -795,6 +800,8 @@ class PlayerActivity : AppCompatActivity() {
             return
         }
         val exo = player ?: return
+        playJob?.cancel()
+        currentSource = null
         loadingOverlay.visibility = View.GONE
         errorOverlay.visibility = View.GONE
         playerView.visibility = View.VISIBLE
@@ -844,8 +851,7 @@ class PlayerActivity : AppCompatActivity() {
             return
         }
         android.util.Log.d("KuroPlayer", "playSource: ${source.server} (${source.kind}), resumeAt=$resumeAt, isFallback=$isFallback")
-        android.util.Log.d("KuroPlayer", "Source URL: ${source.url}")
-        
+
         currentSource = source
         seekOnReadyMs = resumeAt.coerceAtLeast(0L)
         seekApplied = false
@@ -859,47 +865,95 @@ class PlayerActivity : AppCompatActivity() {
         cancelNextCountdown()
         playbackEnded = false
         playerView.visibility = View.VISIBLE
-        loadingOverlay.visibility = View.GONE
         errorOverlay.visibility = View.GONE
-        buffering.visibility = View.VISIBLE
-        
+        if (source.resolver == "ravok") {
+            showLoading("Connecting stream…")
+        } else {
+            loadingOverlay.visibility = View.GONE
+            buffering.visibility = View.VISIBLE
+        }
+
         // Show toast to confirm playback is starting
         if (!isFallback) {
             Toast.makeText(this, "Playing from ${source.server.ifBlank { source.id }}", Toast.LENGTH_SHORT).show()
         }
 
-        val subs = source.subtitles.filter { it.url.isNotBlank() }.map { sub ->
-            MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
-                .setMimeType(
-                    if (sub.url.contains(".srt", ignoreCase = true)) MimeTypes.APPLICATION_SUBRIP
-                    else MimeTypes.TEXT_VTT,
-                )
-                .setLanguage(sub.lang.ifBlank { "en" }.lowercase(Locale.US))
-                .setLabel(sub.label.ifBlank { sub.lang.ifBlank { "Subtitles" } })
-                .setSelectionFlags(if (sub.default) C.SELECTION_FLAG_DEFAULT else 0)
-                .build()
+        playJob?.cancel()
+        playJob = lifecycleScope.launch {
+            val playableUrl = try {
+                RavokResolver.resolveUrl(source)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (currentSource !== source) return@launch
+                android.util.Log.e("KuroPlayer", "Could not resolve source ${source.id}", e)
+                handleSourceFailure(source, e.message)
+                return@launch
+            }
+            if (currentSource !== source) return@launch
+            if (playableUrl.isBlank()) {
+                handleSourceFailure(source, "This source has no playable URL.")
+                return@launch
+            }
+            android.util.Log.d("KuroPlayer", "Resolved ${source.id} URL: $playableUrl")
+
+            val subs = source.subtitles.filter { it.url.isNotBlank() }.map { sub ->
+                MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
+                    .setMimeType(
+                        if (sub.url.contains(".srt", ignoreCase = true)) MimeTypes.APPLICATION_SUBRIP
+                        else MimeTypes.TEXT_VTT,
+                    )
+                    .setLanguage(sub.lang.ifBlank { "en" }.lowercase(Locale.US))
+                    .setLabel(sub.label.ifBlank { sub.lang.ifBlank { "Subtitles" } })
+                    .setSelectionFlags(if (sub.default) C.SELECTION_FLAG_DEFAULT else 0)
+                    .build()
+            }
+
+            val builder = MediaItem.Builder()
+                .setUri(playableUrl)
+                .setMediaId("${animeId}_${currentEp}_${source.id}")
+            if (subs.isNotEmpty()) builder.setSubtitleConfigurations(subs)
+
+            val mediaItem = builder.build()
+            android.util.Log.d("KuroPlayer", "Media item created: ${mediaItem.mediaId}")
+
+            loadingOverlay.visibility = View.GONE
+            buffering.visibility = View.VISIBLE
+            exo.setMediaItem(mediaItem)
+            applyQualityCap()
+            exo.setPlaybackSpeed(prefs.speed)
+            exo.prepare()
+            exo.playWhenReady = true
+
+            android.util.Log.d("KuroPlayer", "Media item set, prepare() and playWhenReady=true called")
+            android.util.Log.d("KuroPlayer", "Player state after setup: playbackState=${exo.playbackState}, playWhenReady=${exo.playWhenReady}")
+
+            updateHeader()
+            if (isFallback) {
+                Toast.makeText(this, "Switched to ${source.server.ifBlank { source.id }}", Toast.LENGTH_SHORT).show()
+            }
         }
-        
-        val builder = MediaItem.Builder()
-            .setUri(source.url)
-            .setMediaId("${animeId}_${currentEp}_${source.id}")
-        if (subs.isNotEmpty()) builder.setSubtitleConfigurations(subs)
-        
-        val mediaItem = builder.build()
-        android.util.Log.d("KuroPlayer", "Media item created: ${mediaItem.mediaId}")
-        
-        exo.setMediaItem(mediaItem)
-        applyQualityCap()
-        exo.setPlaybackSpeed(prefs.speed)
-        exo.prepare()
-        exo.playWhenReady = true
-        
-        android.util.Log.d("KuroPlayer", "Media item set, prepare() and playWhenReady=true called")
-        android.util.Log.d("KuroPlayer", "Player state after setup: playbackState=${exo.playbackState}, playWhenReady=${exo.playWhenReady}")
-        
-        updateHeader()
-        if (isFallback) {
-            Toast.makeText(this, "Switched to ${source.server.ifBlank { source.id }}", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Called when a source cannot be resolved (e.g. the playback server is down). */
+    private fun handleSourceFailure(source: StreamSource, message: String?) {
+        buffering.visibility = View.GONE
+        if (loadingOverlay.visibility == View.VISIBLE) loadingOverlay.visibility = View.GONE
+        failedSourceIds.add(source.id)
+        val keepPos = seekOnReadyMs
+        val next = currentStream?.sources?.firstOrNull {
+            it.isPlayable() && it.id != source.id && it.id !in failedSourceIds
+        }
+        if (next != null) {
+            Toast.makeText(
+                this,
+                "${source.server.ifBlank { source.id }} failed — trying ${next.server.ifBlank { next.id }}",
+                Toast.LENGTH_SHORT,
+            ).show()
+            playSource(next, resumeAt = keepPos, isFallback = true)
+        } else {
+            val name = source.server.ifBlank { source.id }
+            showError(message?.takeIf { it.isNotBlank() } ?: "$name couldn't play this episode. Try another server or audio language.")
         }
     }
 
@@ -916,7 +970,7 @@ class PlayerActivity : AppCompatActivity() {
         val keepPos = exo?.currentPosition?.takeIf { it > 0L } ?: seekOnReadyMs
         seekOnReadyMs = keepPos
         val next = currentStream?.sources?.firstOrNull {
-            it.url.isNotBlank() && it.id != failedId && it.id !in failedSourceIds
+            it.isPlayable() && it.id != failedId && it.id !in failedSourceIds
         }
         if (next != null) {
             Toast.makeText(
@@ -941,7 +995,7 @@ class PlayerActivity : AppCompatActivity() {
             return
         }
         failedSourceIds.clear()
-        val source = currentSource ?: currentStream?.sources?.firstOrNull { it.url.isNotBlank() }
+        val source = currentSource ?: currentStream?.sources?.firstOrNull { it.isPlayable() }
         if (source != null) {
             playSource(source, resumeAt = seekOnReadyMs, isFallback = false)
         } else {
@@ -1449,7 +1503,7 @@ class PlayerActivity : AppCompatActivity() {
         fun populateServers(key: String) {
             serverGroup.setOnCheckedStateChangeListener(null)
             serverGroup.removeAllViews()
-            val sources = if (key == currentAudioKey) res.sources.filter { it.url.isNotBlank() } else emptyList()
+            val sources = if (key == currentAudioKey) res.sources.filter { it.isPlayable() } else emptyList()
             val servers = sources.map { it.server.ifBlank { it.id } }.filter { it.isNotBlank() }.distinct()
             serversLabel.visibility = if (servers.isEmpty()) View.GONE else View.VISIBLE
             serverGroup.visibility = if (servers.isEmpty()) View.GONE else View.VISIBLE
@@ -1577,7 +1631,7 @@ class PlayerActivity : AppCompatActivity() {
         dialog.setOnDismissListener { loadJob?.cancel() }
 
         val res = currentStream
-        if (res != null && res.sources.any { it.url.isNotBlank() }) {
+        if (res != null && res.sources.any { it.isPlayable() }) {
             cache[selectedAudioKey] = res
             populateAudioTabs(res)
             bindDownloadSources(res, selectedAudioKey, dialog, content)
@@ -1608,7 +1662,7 @@ class PlayerActivity : AppCompatActivity() {
         // Single-file MP4 sources first (muxed audio, exported to Gallery), then
         // HLS sources (saved offline with video + audio + subtitles).
         val sources = res.sources
-            .filter { it.url.isNotBlank() }
+            .filter { it.isPlayable() }
             .sortedByDescending { it.kind.equals("mp4", ignoreCase = true) }
         if (sources.isEmpty()) {
             subtitle.text = "Episode $currentEp · $audioLabel"
@@ -1668,53 +1722,73 @@ class PlayerActivity : AppCompatActivity() {
         val kind = if (source.kind.equals("mp4", ignoreCase = true)) "mp4" else "hls"
         val serverName = source.server.ifBlank { source.id }
         val audioLabel = AudioMode.label(audioKey)
-        val request = DownloadRequest(
-            id = DownloadManager.taskId(animeId, currentEp, audioKey),
-            animeId = animeId,
-            title = animeTitle,
-            poster = posterUrl,
-            episode = currentEp,
-            audioKey = audioKey,
-            audioLabel = audioLabel,
-            server = serverName,
-            sourceId = source.id,
-            kind = kind,
-            direct = source.url,
-            referer = "https://www.anivault.co/",
-            subtitles = source.subtitles,
-        )
-        val existing = DownloadManager.get(request.id)
-        if (existing != null) {
-            when (existing.status) {
-                DownloadManager.STATUS_COMPLETED -> {
-                    Toast.makeText(this, "Episode $currentEp ($audioLabel) is already downloaded", Toast.LENGTH_SHORT).show()
-                    dialog.dismiss()
-                    return
-                }
-                DownloadManager.STATUS_QUEUED, DownloadManager.STATUS_DOWNLOADING -> {
-                    Toast.makeText(this, "Episode $currentEp ($audioLabel) is already downloading", Toast.LENGTH_SHORT).show()
-                    dialog.dismiss()
-                    return
-                }
-                else -> Unit
+        val requestId = DownloadManager.taskId(animeId, currentEp, audioKey)
+        lifecycleScope.launch {
+            // Resolve device-bound URLs (Ravok) before handing the download to DownloadManager.
+            val playableUrl = try {
+                RavokResolver.resolveUrl(source)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Toast.makeText(
+                    this@PlayerActivity,
+                    e.message?.takeIf { it.isNotBlank() } ?: "Couldn't prepare this download",
+                    Toast.LENGTH_LONG,
+                ).show()
+                return@launch
             }
-        }
-        if (kind == "mp4" && Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            pendingDownloadRequest = request
+            if (playableUrl.isBlank()) {
+                Toast.makeText(this@PlayerActivity, "This source has no downloadable URL", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val request = DownloadRequest(
+                id = requestId,
+                animeId = animeId,
+                title = animeTitle,
+                poster = posterUrl,
+                episode = currentEp,
+                audioKey = audioKey,
+                audioLabel = audioLabel,
+                server = serverName,
+                sourceId = source.id,
+                kind = kind,
+                direct = playableUrl,
+                referer = null,
+                subtitles = source.subtitles,
+            )
+            val existing = DownloadManager.get(request.id)
+            if (existing != null) {
+                when (existing.status) {
+                    DownloadManager.STATUS_COMPLETED -> {
+                        Toast.makeText(this@PlayerActivity, "Episode $currentEp ($audioLabel) is already downloaded", Toast.LENGTH_SHORT).show()
+                        dialog.dismiss()
+                        return@launch
+                    }
+                    DownloadManager.STATUS_QUEUED, DownloadManager.STATUS_DOWNLOADING -> {
+                        Toast.makeText(this@PlayerActivity, "Episode $currentEp ($audioLabel) is already downloading", Toast.LENGTH_SHORT).show()
+                        dialog.dismiss()
+                        return@launch
+                    }
+                    else -> Unit
+                }
+            }
+            if (kind == "mp4" && Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                ContextCompat.checkSelfPermission(this@PlayerActivity, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                pendingDownloadRequest = request
+                dialog.dismiss()
+                storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                return@launch
+            }
+            DownloadManager.enqueue(this@PlayerActivity, request)
+            Toast.makeText(
+                this@PlayerActivity,
+                "Download started · $serverName · EP $currentEp ($audioLabel)",
+                Toast.LENGTH_SHORT,
+            ).show()
             dialog.dismiss()
-            storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            return
         }
-        DownloadManager.enqueue(this, request)
-        Toast.makeText(
-            this,
-            "Download started · $serverName · EP $currentEp ($audioLabel)",
-            Toast.LENGTH_SHORT,
-        ).show()
-        dialog.dismiss()
     }
 
     private fun showEpisodesSheet() {

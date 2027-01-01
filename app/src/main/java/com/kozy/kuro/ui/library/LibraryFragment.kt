@@ -20,8 +20,10 @@ import com.kozy.kuro.data.DownloadManager
 import com.kozy.kuro.data.DownloadRequest
 import com.kozy.kuro.data.DownloadTask
 import com.kozy.kuro.data.KuroPrefs
+import com.kozy.kuro.data.RavokResolver
 import com.kozy.kuro.data.ServiceLocator
 import com.kozy.kuro.data.Updater
+import com.kozy.kuro.data.isPlayable
 import com.kozy.kuro.ui.detail.DetailActivity
 import com.kozy.kuro.ui.main.BrowseNavigator
 import com.kozy.kuro.ui.player.PlayerActivity
@@ -177,15 +179,18 @@ class LibraryFragment : Fragment(R.layout.fragment_library) {
                 val res = ServiceLocator.repository.stream(animeId, task.episode, task.audioKey)
                 val fresh = res.sources.firstOrNull { it.id == task.sourceId }
                     ?: res.sources.firstOrNull { it.server == task.server }
-                    ?: res.sources.firstOrNull { it.kind.equals(task.kind, ignoreCase = true) && it.url.isNotBlank() }
-                if (fresh != null && fresh.url.isNotBlank()) {
-                    // Only resume partial bytes when it's still the same source.
-                    resume = resume && fresh.id == task.sourceId
-                    direct = fresh.url
-                    referer = "https://www.anivault.co/"
-                    subtitles = fresh.subtitles
-                    server = fresh.server.ifBlank { fresh.id }
-                    sourceId = fresh.id
+                    ?: res.sources.firstOrNull { it.kind.equals(task.kind, ignoreCase = true) && it.isPlayable() }
+                if (fresh != null && fresh.isPlayable()) {
+                    val freshUrl = RavokResolver.resolveUrl(fresh)
+                    if (freshUrl.isNotBlank()) {
+                        // Only resume partial bytes when it's still the same source.
+                        resume = resume && fresh.id == task.sourceId
+                        direct = freshUrl
+                        referer = null
+                        subtitles = fresh.subtitles
+                        server = fresh.server.ifBlank { fresh.id }
+                        sourceId = fresh.id
+                    }
                 }
             } catch (_: Throwable) {
                 // API unreachable: fall back to the stored URL.

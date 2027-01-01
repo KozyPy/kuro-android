@@ -38,7 +38,7 @@ class PlayerPlaybackTest {
 
     @Test
     fun tappingPlayOpensPlayerAndReachesReadyOrShowsClearError() {
-        // 1. Launch DetailActivity for the test anime id (One Piece, id 58090).
+        // 1. Launch DetailActivity for the test anime id (Naruto, MAL id 20).
         val context = instrumentation.targetContext
         val detailIntent = DetailActivity.intent(context, TEST_ANIME_ID)
         val detailScenario = ActivityScenario.launch<DetailActivity>(detailIntent)
@@ -138,8 +138,8 @@ class PlayerPlaybackTest {
     }
 
     private companion object {
-        /** One Piece — a hero item in the live catalog with multiple sources. */
-        const val TEST_ANIME_ID = "58090"
+        /** Naruto (MAL id 20) — in the live catalog and has multi-audio sources. */
+        const val TEST_ANIME_ID = "20"
         const val DETAIL_TIMEOUT_MS = 30_000L
         const val PLAYER_LAUNCH_TIMEOUT_MS = 20_000L
         const val PLAYER_READY_TIMEOUT_MS = 60_000L

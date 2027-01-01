@@ -153,7 +153,14 @@ data class StreamSource(
     val intro: SkipRange? = null,
     val outro: SkipRange? = null,
     val embedUrl: String? = null,
+    /** When set (e.g. "ravok"), the app resolves a device-bound URL from [hash]. */
+    val resolver: String? = null,
+    val hash: String? = null,
 )
+
+/** True when the source can be played directly or resolved on-device before playback. */
+fun StreamSource.isPlayable(): Boolean =
+    url.isNotBlank() || (resolver == "ravok" && !hash.isNullOrBlank())
 
 data class AudioLanguage(
     val key: String = "",
