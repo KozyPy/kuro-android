@@ -12,7 +12,6 @@ import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
@@ -46,12 +45,11 @@ object Updater {
         val releaseUrl: String = FALLBACK_RELEASE_URL,
     )
 
-    private val client = OkHttpClient.Builder()
+    // Shares the app's connection pool/dispatcher.
+    private val client = KuroHttp.client.newBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
         .build()
 
     // ------------------------------------------------------------ local state

@@ -6,11 +6,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -21,12 +19,7 @@ class ApiClient(private val baseUrl: String = BASE_URL) {
 
     private val gson = Gson()
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(45, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
+    private val client = KuroHttp.client
 
     private suspend fun getText(path: String, params: Map<String, String?> = emptyMap()): String {
         val urlBuilder = (baseUrl.trimEnd('/') + path).toHttpUrl().newBuilder()

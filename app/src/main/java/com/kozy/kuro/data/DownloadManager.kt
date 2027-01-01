@@ -115,15 +115,22 @@ object DownloadManager {
     private var appContext: Context? = null
     private var prefs: SharedPreferences? = null
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    // Shares the app's connection pool/dispatcher, with longer timeouts for
+    // large file transfers.
+    private val client: OkHttpClient = KuroHttp.client.newBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .followRedirects(true)
-        .followSslRedirects(true)
+        .callTimeout(0, TimeUnit.SECONDS)
         .build()
 
+    /** Set once a task list has been persisted/mutated, so a slow load can't overwrite it. */
+    private var tasksDirty = false
+
+    /**
+     * Reads the saved download list off the main thread: parsing the tasks JSON
+     * on app start delayed the first frame for users with many downloads.
+     */
     @Synchronized
     fun init(context: Context) {
         if (prefs != null) return
@@ -131,17 +138,22 @@ object DownloadManager {
         appContext = ctx
         val sp = ctx.getSharedPreferences("kuro_downloads", Context.MODE_PRIVATE)
         prefs = sp
-        val loaded = try {
-            val json = sp.getString("tasks", null) ?: "[]"
-            gson.fromJson<List<DownloadTask>>(json, object : TypeToken<List<DownloadTask>>() {}.type)
-                ?: emptyList()
-        } catch (_: Throwable) {
-            emptyList()
-        }
-        _tasks.value = loaded.map {
-            if (it.status == STATUS_QUEUED || it.status == STATUS_DOWNLOADING) {
-                it.copy(status = STATUS_FAILED, error = "Interrupted")
-            } else it
+        scope.launch {
+            val loaded = try {
+                val json = sp.getString("tasks", null) ?: "[]"
+                gson.fromJson<List<DownloadTask>>(json, object : TypeToken<List<DownloadTask>>() {}.type)
+                    ?: emptyList()
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            synchronized(this@DownloadManager) {
+                if (tasksDirty) return@synchronized
+                _tasks.value = loaded.map {
+                    if (it.status == STATUS_QUEUED || it.status == STATUS_DOWNLOADING) {
+                        it.copy(status = STATUS_FAILED, error = "Interrupted")
+                    } else it
+                }
+            }
         }
     }
 
@@ -242,6 +254,7 @@ object DownloadManager {
     }
 
     private fun persistLocked(list: List<DownloadTask>) {
+        tasksDirty = true
         try {
             prefs?.edit()?.putString("tasks", gson.toJson(list))?.apply()
         } catch (_: Throwable) {

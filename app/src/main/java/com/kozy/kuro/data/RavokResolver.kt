@@ -32,12 +32,7 @@ object RavokResolver {
 
     private val cache = ConcurrentHashMap<String, Cached>()
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .writeTimeout(20, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
+    private val client: OkHttpClient = KuroHttp.client
 
     /**
      * Returns a directly playable URL for [source]. Non-Ravok sources already
