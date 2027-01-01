@@ -21,6 +21,9 @@ KURO is a fast, dark, native Android player for streaming anime. Built with Kotl
 - **Quality caps** — Auto, 1080p, 720p, 480p, 360p.
 - **Library** — watchlist, continue watching, download queue (live progress, pause, retry, delete), recent searches.
 - **In-app updates** — checks GitHub Releases, downloads the official release-signed APK, verifies the package and signing key, and opens Android's in-place installer. Watchlist, downloads, progress and settings are preserved. Check manually from **Library → Update**; silent automatic checks are throttled to every few hours.
+- **Movies (MovieBox)** — movies and series from MovieBox appear in search and browse, and stream and download like everything else. MP4 sources download as one file; HLS sources download the video, the separate audio track and every subtitle track.
+- **Hentai (18+)** — a dedicated Hentai row and browse filter, with adult-only sources and the same SUB/DUB, subtitle and download options.
+- **Telegram install/update messages** — on start the app pings the backend, which forwards the install/update message to the official bot; the channel posts the updates.
 
 ## Download & install
 
