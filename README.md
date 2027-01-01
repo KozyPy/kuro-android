@@ -20,9 +20,9 @@ KURO is a fast, dark, native Android player for streaming anime. Built with Kotl
 - **Focused search** — Search opens full-screen without the bottom navigation bar, has a back button, debounced suggestions, a tap-to-search-all row and clean handling while the query changes.
 - **Quality caps** — Auto, 1080p, 720p, 480p, 360p.
 - **Library** — watchlist, continue watching, download queue (live progress, pause, retry, delete), recent searches.
-- **In-app updates** — checks GitHub Releases, downloads the official release-signed APK, verifies the package and signing key, and opens Android's in-place installer. Watchlist, downloads, progress and settings are preserved. Check manually from **Library → Update**; silent automatic checks are throttled to every few hours.
+- **Mandatory in-app updates** — checks the update feed (served by the Kuro API, with GitHub Releases as fallback), downloads the official release-signed APK, verifies the package and signing key, and opens Android's in-place installer. Updates are required before continuing to use the app; watchlist, downloads, progress and settings are preserved. You can also check manually from **Library → Update**.
 - **Movies (MovieBox)** — movies and series from MovieBox appear in search and browse, and stream and download like everything else. MP4 sources download as one file; HLS sources download the video, the separate audio track and every subtitle track.
-- **Hentai (18+)** — a dedicated Hentai row and browse filter, with adult-only sources and the same SUB/DUB, subtitle and download options.
+- **Hentai (18+)** — a dedicated Hentai row and browse filter, with adult-only sources (ZokoAnime + Hentaimama direct HLS/MP4 mirrors) and the same SUB/DUB, subtitle and download options.
 - **Telegram install/update messages** — on start the app pings the backend, which forwards the install/update message to the official bot; the channel posts the updates.
 
 ## Download & install
@@ -76,11 +76,16 @@ docs/                  static promo site (GitHub Pages)
 - Downloads are keyed by anime + episode + audio language. Failed downloads can be retried from the Library tab.
 - MP4 files are exported to `Movies/Kuro` in the system gallery. HLS folders stay in app-private storage (`files/downloads/<task>/`) and play through a local `index.m3u8`.
 
-## Contact
+## Credits & contact
 
+- **Developer:** [KozyPy on GitHub](https://github.com/KozyPy)
+- **Official Telegram channel:** [@KuroOfflical](https://t.me/KuroOfflical)
+- **Telegram bot:** [@kuroManagerBot](https://t.me/kuroManagerBot)
+- **Instagram:** [@prathmesh.sys](https://www.instagram.com/prathmesh.sys/)
+- **Website:** [kozypy.github.io/kuro-android](https://kozypy.github.io/kuro-android/)
 - Bug reports and feature requests: [GitHub Issues](https://github.com/KozyPy/kuro-android/issues)
-- Developer: [KozyPy on GitHub](https://github.com/KozyPy)
-- Website contact section: `docs/index.html` (uses GitHub Issues / profile links; add a `mailto:` card there if you want to publish an email address)
+
+The same credits and links are available inside the app from **Library → Credits**.
 
 ## Disclaimer
 

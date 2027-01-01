@@ -31,6 +31,7 @@ object Updater {
 
     const val REPO = "KozyPy/kuro-android"
     const val RELEASES_API = "https://api.github.com/repos/$REPO/releases/latest"
+    const val BACKEND_UPDATE_API = "${ApiClient.BASE_URL}/api/update"
     const val FALLBACK_RELEASE_URL = "https://github.com/$REPO/releases/latest"
 
     private const val UPDATE_PREFS = "kuro_update"
@@ -43,13 +44,15 @@ object Updater {
         val apkUrl: String,
         val sizeBytes: Long,
         val releaseUrl: String = FALLBACK_RELEASE_URL,
+        val mandatory: Boolean = true,
     )
 
-    // Shares the app's connection pool/dispatcher.
+    // Shares the app's connection pool/dispatcher. No overall call timeout:
+    // the whole APK download can take longer than a minute on slow networks.
     private val client = KuroHttp.client.newBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(0, TimeUnit.SECONDS)
         .build()
 
     // ------------------------------------------------------------ local state
@@ -81,16 +84,53 @@ object Updater {
 
     // ------------------------------------------------------------ release feed
 
-    suspend fun fetchLatest(): UpdateInfo? = withContext(Dispatchers.IO) {
+    private fun fetchText(url: String, accept: String, label: String): String {
         val request = Request.Builder()
-            .url(RELEASES_API)
-            .header("Accept", "application/vnd.github+json")
+            .url(url)
+            .header("Accept", accept)
             .header("User-Agent", "KuroAndroid-Updater")
             .build()
         client.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) throw IOException("GitHub returned HTTP ${resp.code}")
-            parseLatestRelease(resp.body?.string().orEmpty())
+            if (!resp.isSuccessful) throw IOException("$label returned HTTP ${resp.code}")
+            return resp.body?.string().orEmpty()
         }
+    }
+
+    suspend fun fetchLatest(): UpdateInfo? = withContext(Dispatchers.IO) {
+        // Prefer the Kuro backend (cached, avoids GitHub rate limits); fall
+        // back to GitHub directly if the backend is unreachable.
+        try {
+            parseBackendRelease(fetchText(BACKEND_UPDATE_API, "application/json", "Kuro API"))
+        } catch (_: Throwable) {
+            parseLatestRelease(fetchText(RELEASES_API, "application/vnd.github+json", "GitHub"))
+        }
+    }
+
+    /** Parses the Kuro `/api/update` JSON payload. */
+    internal fun parseBackendRelease(json: String): UpdateInfo? {
+        val obj = try {
+            JsonParser.parseString(json).asJsonObject
+        } catch (_: Throwable) {
+            return null
+        }
+        val tag = obj.get("tagName")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+        val versionRaw = obj.get("version")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+        val version = UpdateVersion.normalize(versionRaw.ifEmpty { tag })
+        if (version.isEmpty()) return null
+        val apkUrl = obj.get("apkUrl")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+        if (apkUrl.isEmpty()) return null
+        val size = obj.get("sizeBytes")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+        val releaseUrl = obj.get("releaseUrl")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+            ?: FALLBACK_RELEASE_URL
+        val mandatory = obj.get("mandatory")?.takeIf { !it.isJsonNull }?.asBoolean ?: true
+        return UpdateInfo(
+            versionName = version,
+            tagName = tag.ifEmpty { "v$version" },
+            apkUrl = apkUrl,
+            sizeBytes = size,
+            releaseUrl = releaseUrl,
+            mandatory = mandatory,
+        )
     }
 
     /** Parses the GitHub "latest release" JSON and picks the release-signed APK. */
@@ -135,6 +175,7 @@ object Updater {
             apkUrl = apk.url,
             sizeBytes = apk.size,
             releaseUrl = htmlUrl,
+            mandatory = true,
         )
     }
 

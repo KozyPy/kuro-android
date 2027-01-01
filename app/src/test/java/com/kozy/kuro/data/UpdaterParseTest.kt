@@ -47,6 +47,29 @@ class UpdaterParseTest {
     }
 
     @Test
+    fun parsesBackendUpdatePayloadAsMandatoryByDefault() {
+        val json = """
+            {
+              "version": "1.2.0",
+              "tagName": "v1.2.0",
+              "apkUrl": "https://example.test/kuro-release-v1.2.0.apk",
+              "sizeBytes": 300,
+              "releaseUrl": "https://github.com/KozyPy/kuro-android/releases/tag/v1.2.0",
+              "mandatory": true
+            }
+        """.trimIndent()
+        val info = Updater.parseBackendRelease(json)
+        assertNotNull(info)
+        assertEquals("1.2.0", info!!.versionName)
+        assertEquals("v1.2.0", info.tagName)
+        assertEquals("https://example.test/kuro-release-v1.2.0.apk", info.apkUrl)
+        assertEquals(300L, info.sizeBytes)
+        assertEquals(true, info.mandatory)
+        assertNull(Updater.parseBackendRelease("""{"version":"1.2.0"}"""))
+        assertNull(Updater.parseBackendRelease("not json"))
+    }
+
+    @Test
     fun ignoresDebugOnlyReleasesAndBadJson() {
         val debugOnly = """
             {"tag_name": "v9.9.9", "assets": [{"name": "app-debug.apk", "browser_download_url": "https://example.test/app-debug.apk", "size": 1}]}

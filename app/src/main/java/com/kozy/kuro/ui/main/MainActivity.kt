@@ -66,6 +66,11 @@ class MainActivity : AppCompatActivity(), BrowseNavigator {
         UpdatePrompt.checkAutomatically(this)
     }
 
+    override fun onResume() {
+        super.onResume()
+        UpdatePrompt.onActivityResume(this)
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_TAB, current)

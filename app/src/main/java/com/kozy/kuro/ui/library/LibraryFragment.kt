@@ -1,6 +1,8 @@
 package com.kozy.kuro.ui.library
 
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.TextView
@@ -77,6 +79,7 @@ class LibraryFragment : Fragment(R.layout.fragment_library) {
         view.findViewById<View>(R.id.lib_check_update).setOnClickListener {
             (activity as? AppCompatActivity)?.let { UpdatePrompt.checkManually(it) }
         }
+        view.findViewById<View>(R.id.lib_credits).setOnClickListener { showCredits() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -139,6 +142,36 @@ class LibraryFragment : Fragment(R.layout.fragment_library) {
             watchlistEmpty.visibility = View.GONE
             downloadsList.visibility = if (downloadsAreEmpty) View.GONE else View.VISIBLE
             downloadsEmpty.visibility = if (downloadsAreEmpty) View.VISIBLE else View.GONE
+        }
+    }
+
+    /** Credits and official links for KURO, the developer and the bot. */
+    private fun showCredits() {
+        val ctx = requireContext()
+        val links = listOf(
+            "Developer profile · github.com/KozyPy" to "https://github.com/KozyPy",
+            "Official Telegram channel · @KuroOfflical" to "https://t.me/KuroOfflical",
+            "Telegram bot · @kuroManagerBot" to "https://t.me/kuroManagerBot",
+            "Instagram · @prathmesh.sys" to "https://www.instagram.com/prathmesh.sys/",
+            "KURO website" to "https://kozypy.github.io/kuro-android/",
+            "KURO source code · GitHub" to "https://github.com/KozyPy/kuro-android",
+        )
+        val version = Updater.installedVersionName(ctx)
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("KURO Credits · v$version")
+            .setMessage("Developed by KozyPy. Thanks for using KURO!\n\nTap a link to open it:")
+            .setItems(links.map { it.first }.toTypedArray()) { _, which ->
+                openExternal(links[which].second)
+            }
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun openExternal(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Throwable) {
+            Toast.makeText(requireContext(), url, Toast.LENGTH_LONG).show()
         }
     }
 
