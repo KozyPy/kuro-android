@@ -99,8 +99,14 @@ class ApiClient(private val baseUrl: String = BASE_URL) {
     suspend fun suggest(query: String): SearchResponse =
         gson.fromJson(getText("/api/suggest", mapOf("q" to query)), SearchResponse::class.java)
 
-    suspend fun anime(id: String): AnimeDetail =
-        gson.fromJson(getText("/api/anime/$id"), AnimeDetail::class.java)
+    suspend fun anime(id: String): AnimeDetail {
+        return try {
+            gson.fromJson(getText("/api/anime/$id"), AnimeDetail::class.java)
+        } catch (e: ApiException) {
+            // MovieBox movie ids are served by /api/movie/:id.
+            gson.fromJson(getText("/api/movie/$id"), AnimeDetail::class.java)
+        }
+    }
 
     suspend fun stream(
         id: String,
