@@ -46,7 +46,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.GridLayoutManager
@@ -919,7 +921,22 @@ class PlayerActivity : AppCompatActivity() {
 
             loadingOverlay.visibility = View.GONE
             buffering.visibility = View.VISIBLE
-            exo.setMediaItem(mediaItem)
+            val referer = source.referer?.trim().orEmpty()
+            if (referer.isNotEmpty()) {
+                // Some CDNs (MovieBox) reject media requests without the site Referer.
+                val httpFactory = DefaultHttpDataSource.Factory()
+                    .setDefaultRequestProperties(
+                        mapOf(
+                            "Referer" to referer,
+                            "User-Agent" to "KuroAndroid/1.0",
+                        ),
+                    )
+                    .setAllowCrossProtocolRedirects(true)
+                val mediaSource = DefaultMediaSourceFactory(httpFactory).createMediaSource(mediaItem)
+                exo.setMediaSource(mediaSource)
+            } else {
+                exo.setMediaItem(mediaItem)
+            }
             applyQualityCap()
             exo.setPlaybackSpeed(prefs.speed)
             exo.prepare()
@@ -1753,7 +1770,7 @@ class PlayerActivity : AppCompatActivity() {
                 sourceId = source.id,
                 kind = kind,
                 direct = playableUrl,
-                referer = null,
+                referer = source.referer,
                 subtitles = source.subtitles,
             )
             val existing = DownloadManager.get(request.id)

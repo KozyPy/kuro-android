@@ -156,6 +156,8 @@ data class StreamSource(
     /** When set (e.g. "ravok"), the app resolves a device-bound URL from [hash]. */
     val resolver: String? = null,
     val hash: String? = null,
+    /** CDN Referer required by some providers (e.g. MovieBox movie files). */
+    val referer: String? = null,
 )
 
 /** True when the source can be played directly or resolved on-device before playback. */
