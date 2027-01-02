@@ -30,6 +30,8 @@ class AnimeRepository(private val api: ApiClient = ApiClient()) {
     suspend fun browse(sort: String, genres: List<String>, page: Int, seed: String): BrowseResponse =
         api.browse(sort, genres, page, seed)
 
+    suspend fun movies(type: String, page: Int): BrowseResponse = api.movies(type, page)
+
     suspend fun search(query: String): List<AnimeCard> = api.search(query).results
 
     suspend fun suggest(query: String): List<AnimeCard> = api.suggest(query).results

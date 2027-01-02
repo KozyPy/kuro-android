@@ -74,6 +74,9 @@ class BrowseFragment : Fragment(R.layout.fragment_browse) {
             selectedGenres = arguments?.getStringArrayList(ARG_GENRES).orEmpty().filter { it.isNotBlank() }
         }
 
+        view.findViewById<View>(R.id.browse_menu_btn).setOnClickListener {
+            (activity as? com.kozy.kuro.ui.main.MainActivity)?.openDrawer()
+        }
         refresh.setColorSchemeResources(R.color.text_primary)
         refresh.setProgressBackgroundColorSchemeResource(R.color.surface2)
         refresh.setOnRefreshListener { loadFirst(showOverlay = false) }

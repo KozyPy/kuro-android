@@ -86,6 +86,15 @@ class ApiClient(private val baseUrl: String = BASE_URL) {
         BrowseResponse::class.java,
     )
 
+    suspend fun movies(type: String, page: Int): BrowseResponse =
+        gson.fromJson(
+            getText(
+                "/api/movies",
+                mapOf("type" to type, "page" to page.toString()),
+            ),
+            BrowseResponse::class.java,
+        )
+
     suspend fun search(query: String): SearchResponse =
         gson.fromJson(getText("/api/search", mapOf("q" to query)), SearchResponse::class.java)
 

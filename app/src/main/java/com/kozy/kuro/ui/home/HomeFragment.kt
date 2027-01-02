@@ -79,6 +79,9 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         view.findViewById<View>(R.id.home_search_btn).setOnClickListener {
             (activity as? MainActivity)?.openSearch()
         }
+        view.findViewById<View>(R.id.home_menu_btn).setOnClickListener {
+            (activity as? MainActivity)?.openDrawer()
+        }
 
         heroPager.adapter = HeroAdapter(emptyList(), {}, {})
         heroPager.offscreenPageLimit = 1

@@ -15,15 +15,15 @@
         android:layout_width="match_parent"
         android:layout_height="62dp"
         android:layout_gravity="bottom"
-        android:layout_marginStart="20dp"
-        android:layout_marginEnd="20dp"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
         android:layout_marginBottom="14dp"
         android:background="@drawable/bg_nav_bar"
         android:elevation="12dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp">
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp">
 
         <LinearLayout
             android:id="@+id/nav_home"
@@ -78,6 +78,34 @@
                 android:layout_marginTop="3dp"
                 android:fontFamily="@font/geist_semibold"
                 android:text="@string/tab_browse"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/nav_movies"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/nav_movies_icon"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@string/tab_movies"
+                android:src="@drawable/ic_movie" />
+
+            <TextView
+                android:id="@+id/nav_movies_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:fontFamily="@font/geist_semibold"
+                android:text="@string/tab_movies"
                 android:textSize="10sp" />
         </LinearLayout>
 
@@ -137,4 +165,6 @@
                 android:textSize="10sp" />
         </LinearLayout>
     </LinearLayout>
+
+    <include layout="@layout/view_drawer" />
 </FrameLayout>

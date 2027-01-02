@@ -20,6 +20,8 @@ KURO is a fast, dark, native Android player for streaming anime. Built with Kotl
 - **Focused search** — Search opens full-screen without the bottom navigation bar, has a back button, debounced suggestions, a tap-to-search-all row and clean handling while the query changes.
 - **Quality caps** — Auto, 1080p, 720p, 480p, 360p.
 - **Library** — watchlist, continue watching, download queue (live progress, pause, retry, delete), recent searches.
+- **Movies & series** — a dedicated Movies tab (and side-menu entry) backed by MovieBox, with an AniList movie/series fallback when MovieBox is unreachable.
+- **Side menu** — quick navigation (Home, Movies, Browse, Search, Library) plus Connect & Credits links with real brand logos for Telegram channel/bot, GitHub, Instagram, website and source code.
 - **Mandatory in-app updates** — checks the update feed (served by the Kuro API, with GitHub Releases as fallback), downloads the official release-signed APK, verifies the package and signing key, and opens Android's in-place installer. Updates are required before continuing to use the app; watchlist, downloads, progress and settings are preserved. You can also check manually from **Library → Update**.
 - **Movies (MovieBox)** — movies and series from MovieBox appear in search and browse, and stream and download like everything else. MP4 sources download as one file; HLS sources download the video, the separate audio track and every subtitle track.
 - **Hentai (18+)** — a dedicated Hentai row and browse filter, with adult-only sources (ZokoAnime + Hentaimama direct HLS/MP4 mirrors) and the same SUB/DUB, subtitle and download options.
@@ -85,7 +87,7 @@ docs/                  static promo site (GitHub Pages)
 - **Website:** [kozypy.github.io/kuro-android](https://kozypy.github.io/kuro-android/)
 - Bug reports and feature requests: [GitHub Issues](https://github.com/KozyPy/kuro-android/issues)
 
-The same credits and links are available inside the app from **Library → Credits**.
+The same credits and links are available inside the app from the **side menu** (menu icon on Home, Browse, Movies or Library) with official Telegram, bot, GitHub, Instagram and website logos.
 
 ## Disclaimer
 
